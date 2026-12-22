@@ -93,7 +93,8 @@ public sealed class RemoteLaunchModule : AppModuleBase
         if (!IsEnabled) return Task.FromResult(new CommandResult(false, "Remote Launch module is disabled."));
         if (action == "open_url")
         {
-            var raw = payload.TryGetProperty("url", out var u) ? u.GetString() : null;
+            var raw = payload.ValueKind == JsonValueKind.Object &&
+                      payload.TryGetProperty("url", out var u) ? u.GetString() : null;
             if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri) || !_allowedSchemes.Contains(uri.Scheme))
                 return Task.FromResult(new CommandResult(false, "Only http/https URLs are permitted."));
             return Task.FromResult(new CommandResult(true, $"Validated URL queued for launch: {uri.Host}"));

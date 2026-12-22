@@ -19,22 +19,22 @@ public sealed class EmergencyExitModule(EmergencyExitCoordinator coordinator) : 
         {
             case "unlock_ble":
             {
-                var nonce = payload.TryGetProperty("nonce", out var n) ? n.GetString() ?? "" : "";
-                var token = payload.TryGetProperty("token", out var t) ? t.GetString() ?? "" : "";
+                var nonce = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("nonce", out var n) ? n.GetString() ?? "" : "";
+                var token = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("token", out var t) ? t.GetString() ?? "" : "";
                 return Task.FromResult(coordinator.VerifyBleUnlock(nonce, token)
                     ? new CommandResult(true, "BLE offline unlock accepted; all blocks/alarms released.")
                     : new CommandResult(false, "Invalid BLE offline unlock token."));
             }
             case "unlock_totp":
             {
-                var code = payload.TryGetProperty("code", out var c) ? c.GetString() ?? "" : "";
+                var code = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("code", out var c) ? c.GetString() ?? "" : "";
                 return Task.FromResult(coordinator.VerifyTotp(code, DateTimeOffset.UtcNow)
                     ? new CommandResult(true, "Offline TOTP accepted; all blocks/alarms released.")
                     : new CommandResult(false, "Invalid or expired TOTP code."));
             }
             case "unlock_recovery":
             {
-                var code = payload.TryGetProperty("code", out var c) ? c.GetString() ?? "" : "";
+                var code = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("code", out var c) ? c.GetString() ?? "" : "";
                 return Task.FromResult(coordinator.RedeemRecoveryCode(code)
                     ? new CommandResult(true, $"Recovery code redeemed ({coordinator.RecoveryCodesRemaining} remaining).")
                     : new CommandResult(false, "Invalid or already-used recovery code."));

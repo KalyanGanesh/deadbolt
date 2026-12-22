@@ -49,7 +49,8 @@ public sealed class UsbControlModule : AppModuleBase
         if (!IsEnabled) return Task.FromResult(new CommandResult(false, "USB Control module is disabled."));
         if (action == "set_storage_policy")
         {
-            _blockMassStorage = payload.TryGetProperty("blockMassStorage", out var p) && p.GetBoolean();
+            _blockMassStorage = payload.ValueKind == JsonValueKind.Object &&
+                                payload.TryGetProperty("blockMassStorage", out var p) && p.GetBoolean();
             return Task.FromResult(new CommandResult(true, $"USB mass-storage policy updated (block={_blockMassStorage})."));
         }
         if (action == "list_devices")
@@ -118,7 +119,8 @@ public sealed class RemoteWipeModule : AppModuleBase
                 return Task.FromResult(new CommandResult(true, $"Double-confirmation token issued (expires in 2m): {_pendingToken}"));
 
             case "confirm_wipe":
-                var supplied = payload.TryGetProperty("confirmToken", out var t) ? t.GetString() : null;
+                var supplied = payload.ValueKind == JsonValueKind.Object &&
+                               payload.TryGetProperty("confirmToken", out var t) ? t.GetString() : null;
                 if (string.IsNullOrEmpty(_pendingToken) || DateTimeOffset.UtcNow > _tokenExpiresAt)
                     return Task.FromResult(new CommandResult(false, "No active wipe confirmation token. Call prepare_wipe first."));
                 if (!string.Equals(_pendingToken, supplied, StringComparison.Ordinal))
