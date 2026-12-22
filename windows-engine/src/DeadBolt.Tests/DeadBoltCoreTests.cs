@@ -1,0 +1,192 @@
+using System.Text;
+using System.Text.Json;
+using DeadBolt.Contracts;
+using DeadBolt.Core;
+using DeadBolt.Modules.Core;
+using DeadBolt.Modules.Extras;
+using DeadBolt.PluginSdk;
+using NSec.Cryptography;
+using Xunit;
+
+namespace DeadBolt.Tests;
+
+public sealed class DeadBoltCoreTests
+{
+    private sealed class TestContext : IModuleContext
+    {
+        public List<string> Logs { get; } = [];
+        public bool IsEmergencyExitRequested => false;
+        public void LogAudit(string actor, string source, string moduleId, string action, string result, JsonElement? details = null)
+            => Logs.Add($"{moduleId}:{action}:{result}");
+    }
+
+    [Fact]
+    public async Task IpcFraming_RoundTripsJsonFrame()
+    {
+        using var ms = new MemoryStream();
+        await IpcFraming.WriteFrameAsync(ms, """{"kind":"request","id":"1","method":"get_status","params":{}}""", CancellationToken.None);
+        ms.Position = 0;
+        var decoded = await IpcFraming.ReadFrameAsync(ms, CancellationToken.None);
+        Assert.Contains("get_status", decoded);
+    }
+
+    [Fact]
+    public async Task IpcFraming_RejectsOversizedFrame()
+    {
+        using var ms = new MemoryStream();
+        var huge = new string('x', DeadBoltConstants.MaxIpcFrameBytes + 16);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => IpcFraming.WriteFrameAsync(ms, huge, CancellationToken.None));
+    }
+
+    [Fact]
+    public void AuditLogStore_DetectsTamperedHashChain()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"deadbolt-audit-{Guid.NewGuid():N}.jsonl");
+        try
+        {
+            var store = new AuditLogStore(path);
+            store.Append("system", "service", "service_core", "start", "ok");
+            store.Append("user", "windows_ui", "screenshots", "enable_module", "ok");
+            var ordered = store.GetRecent(10).Reverse().ToArray();
+            Assert.True(AuditLogStore.VerifyChain(ordered));
+
+            var tampered = ordered[0] with { Action = "tampered" };
+            Assert.False(AuditLogStore.VerifyChain([tampered, ordered[1]]));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void PinAuthService_VerifiesAndAppliesBackoff()
+    {
+        var svc = new PinAuthService(storePath: null, initialDevPin: "4821");
+        Assert.True(svc.Verify("4821").Valid);
+        Assert.False(svc.Verify("0000").Valid);
+        Assert.False(svc.Verify("0000").Valid);
+        var locked = svc.Verify("0000");
+        Assert.False(locked.Valid);
+        Assert.True(locked.RetryAfterSeconds > 0);
+    }
+
+    [Fact]
+    public void CommandVerifier_AcceptsValidSignatureAndRejectsReplay()
+    {
+        var algo = SignatureAlgorithm.Ed25519;
+        using var key = Key.Create(algo);
+        var pub = key.PublicKey.Export(KeyBlobFormat.RawPublicKey);
+        var now = DateTimeOffset.UtcNow;
+        using var payloadDoc = JsonDocument.Parse("{}");
+
+        var unsigned = new SignedCommandEnvelope(
+            1, Guid.NewGuid().ToString("D"), "pc-1", "android-1",
+            "screenshots", "capture_screen", payloadDoc.RootElement.Clone(),
+            "0123456789abcdef0123456789abcdef",
+            now.ToString("O"), now.AddMinutes(1).ToString("O"),
+            null, string.Empty);
+
+        var sig = algo.Sign(key, Encoding.UTF8.GetBytes(CommandVerifier.BuildCanonicalPayload(unsigned)));
+        var signed = unsigned with { Ed25519Signature = Convert.ToBase64String(sig) };
+
+        var verifier = new CommandVerifier();
+        var first = verifier.Verify(signed, "pc-1", pub, now);
+        Assert.True(first.Ok, first.Reason);
+
+        var replay = verifier.Verify(signed, "pc-1", pub, now);
+        Assert.False(replay.Ok);
+        Assert.Contains("Replay", replay.Reason);
+    }
+
+    [Fact]
+    public async Task ModuleRegistry_ProtectsFoundationAndDeferredHooks()
+    {
+        var ctx = new TestContext();
+        var registry = new ModuleRegistry();
+        await registry.StartDefaultsAsync(ctx, CancellationToken.None);
+
+        var coreRes = await registry.SetEnabledAsync("tamper_protection", false, ctx, CancellationToken.None);
+        Assert.False(coreRes.Ok);
+
+        var defRes = await registry.SetEnabledAsync("panic_mode", true, ctx, CancellationToken.None);
+        Assert.False(defRes.Ok);
+
+        var toggleRes = await registry.SetEnabledAsync("webcam_capture", true, ctx, CancellationToken.None);
+        Assert.True(toggleRes.Ok);
+        Assert.True(toggleRes.State!.Enabled);
+    }
+
+    [Fact]
+    public void EmergencyExit_VerifiesTotpRecoveryCodesBleAndPassphraseBackoff()
+    {
+        var emergency = new EmergencyExitCoordinator(initialAdminPassphrase: "strong-passphrase", forceSafeMode: false);
+        var now = DateTimeOffset.UtcNow;
+
+        // Offline RFC 6238 TOTP
+        var totp = emergency.ComputeTotp(now);
+        Assert.True(emergency.VerifyTotp(totp, now));
+        Assert.False(emergency.VerifyTotp("000000", now));
+
+        // Single-use printed recovery code burns after redemption
+        var codes = emergency.GenerateRecoveryCodes(3);
+        Assert.True(emergency.RedeemRecoveryCode(codes[0]));
+        Assert.False(emergency.RedeemRecoveryCode(codes[0]));
+        Assert.Equal(2, emergency.RecoveryCodesRemaining);
+
+        // BLE offline unlock HMAC token
+        var token = emergency.ComputeBleUnlockToken("nonce-123");
+        Assert.True(emergency.VerifyBleUnlock("nonce-123", token));
+        Assert.False(emergency.VerifyBleUnlock("nonce-123", "bad-token"));
+
+        // Admin passphrase exponential delay
+        Assert.True(emergency.VerifyAdminPassphrase("strong-passphrase", now).Valid);
+        Assert.False(emergency.VerifyAdminPassphrase("wrong-1", now).Valid);
+        var locked = emergency.VerifyAdminPassphrase("wrong-2", now);
+        Assert.False(locked.Valid);
+        Assert.True(locked.RetryAfterSeconds > 0);
+    }
+
+    [Fact]
+    public async Task CoreModules_EnforceSafeModeAndForceVolumeOnAlarm()
+    {
+        var ctx = new TestContext();
+        var safeEmergency = new EmergencyExitCoordinator(forceSafeMode: true);
+        var inputBlock = new InputBlockModule(safeEmergency);
+        await inputBlock.StartAsync(ctx, CancellationToken.None);
+        var blockedInSafe = await inputBlock.ExecuteCommandAsync("block_input", default, CancellationToken.None);
+        Assert.False(blockedInSafe.Ok);
+
+        var audio = new AudioControlModule();
+        await audio.StartAsync(ctx, CancellationToken.None);
+        await audio.ExecuteCommandAsync("mute", default, CancellationToken.None);
+        Assert.True(audio.IsMuted);
+
+        var alarm = new LoudAlarmModule(safeEmergency, audio);
+        await alarm.StartAsync(ctx, CancellationToken.None);
+        var res = await alarm.ExecuteCommandAsync("start_alarm", default, CancellationToken.None);
+        Assert.True(res.Ok);
+        Assert.False(audio.IsMuted);
+        Assert.Equal(100, audio.VolumePercent);
+        alarm.StopAlarm("test_done");
+    }
+
+    [Fact]
+    public async Task ExtrasModules_EnforceDoubleConfirmWipeAndUrlAllowList()
+    {
+        var ctx = new TestContext();
+        var wipe = new RemoteWipeModule();
+        await wipe.StartAsync(ctx, CancellationToken.None);
+        var premature = await wipe.ExecuteCommandAsync("confirm_wipe", default, CancellationToken.None);
+        Assert.False(premature.Ok);
+        var prep = await wipe.ExecuteCommandAsync("prepare_wipe", default, CancellationToken.None);
+        Assert.True(prep.Ok);
+
+        var launch = new RemoteLaunchModule();
+        await launch.StartAsync(ctx, CancellationToken.None);
+        using var badUrl = JsonDocument.Parse("""{"url":"javascript:alert(1)"}""");
+        Assert.False((await launch.ExecuteCommandAsync("open_url", badUrl.RootElement, CancellationToken.None)).Ok);
+        using var goodUrl = JsonDocument.Parse("""{"url":"https://deadbolt.app"}""");
+        Assert.True((await launch.ExecuteCommandAsync("open_url", goodUrl.RootElement, CancellationToken.None)).Ok);
+    }
+}

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DeadBolt.Contracts\DeadBolt.Contracts.csproj" />
+    <ProjectReference Include="..\DeadBolt.PluginSdk\DeadBolt.PluginSdk.csproj" />
+    <ProjectReference Include="..\DeadBolt.Core\DeadBolt.Core.csproj" />
+  </ItemGroup>
+</Project>

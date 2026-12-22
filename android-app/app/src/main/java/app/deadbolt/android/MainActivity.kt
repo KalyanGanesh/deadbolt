@@ -1,0 +1,217 @@
+package app.deadbolt.android
+
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.ToggleOn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.fragment.app.FragmentActivity
+import app.deadbolt.android.auth.BiometricAuthManager
+import app.deadbolt.android.auth.GuardPinManager
+import app.deadbolt.android.ble.BleUnlockManager
+import app.deadbolt.android.data.DeadBoltRepository
+import app.deadbolt.android.data.PingResult
+import app.deadbolt.android.ui.screens.DashboardScreen
+import app.deadbolt.android.ui.screens.GuardPinScreen
+import app.deadbolt.android.ui.screens.ModulesScreen
+import app.deadbolt.android.ui.screens.PairingScreen
+import app.deadbolt.android.ui.theme.DeadBoltColors
+import app.deadbolt.android.ui.theme.DeadBoltTheme
+import kotlinx.coroutines.launch
+
+private enum class TabRoute(val label: String) {
+    Dashboard("Home"),
+    Modules("Modules"),
+    Pairing("Pair PC"),
+}
+
+class MainActivity : FragmentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val pinManager = GuardPinManager(this)
+        val repo = DeadBoltRepository(this)
+        val ble = BleUnlockManager(this)
+        val fpAvailable = BiometricAuthManager.canUseStrongFingerprint(this)
+
+        setContent {
+            DeadBoltTheme {
+                DeadBoltAndroidApp(
+                    activity = this,
+                    pinManager = pinManager,
+                    repo = repo,
+                    ble = ble,
+                    fingerprintAvailable = fpAvailable,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeadBoltAndroidApp(
+    activity: FragmentActivity,
+    pinManager: GuardPinManager,
+    repo: DeadBoltRepository,
+    ble: BleUnlockManager,
+    fingerprintAvailable: Boolean,
+) {
+    val scope = rememberCoroutineScope()
+    var unlocked by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(TabRoute.Dashboard) }
+    var modules by remember { mutableStateOf(repo.loadModules()) }
+    var pairedPc by remember { mutableStateOf(repo.getPairedPc()) }
+    var lastPing by remember { mutableStateOf<PingResult?>(null) }
+    var bleMsg by remember { mutableStateOf<String?>(null) }
+    var pairMsg by remember { mutableStateOf<String?>(null) }
+    var actionMsg by remember { mutableStateOf<String?>(null) }
+
+    Crossfade(targetState = unlocked, label = "lockCrossfade") { isUnlocked ->
+        if (!isUnlocked) {
+            GuardPinScreen(
+                pinManager = pinManager,
+                fingerprintAvailable = fingerprintAvailable,
+                onFingerprintRequest = {
+                    BiometricAuthManager.signChallenge(
+                        activity = activity,
+                        title = "Unlock DeadBolt Guard",
+                        subtitle = "Fingerprint hardware challenge (no face unlock)",
+                        challenge = "deadbolt-unlock-${System.currentTimeMillis()}",
+                        onSuccess = { unlocked = true },
+                        onFallbackOrError = { /* Stay on PIN keypad */ },
+                    )
+                },
+                onUnlocked = { unlocked = true },
+            )
+        } else {
+            Scaffold(
+                containerColor = DeadBoltColors.Background,
+                bottomBar = {
+                    NavigationBar(containerColor = DeadBoltColors.Surface) {
+                        TabRoute.entries.forEach { route ->
+                            val icon = when (route) {
+                                TabRoute.Dashboard -> Icons.Rounded.Dashboard
+                                TabRoute.Modules -> Icons.Rounded.ToggleOn
+                                TabRoute.Pairing -> Icons.Rounded.QrCode2
+                            }
+                            NavigationBarItem(
+                                selected = tab == route,
+                                onClick = { tab = route },
+                                icon = { Icon(icon, contentDescription = route.label) },
+                                label = { Text(route.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = DeadBoltColors.OnPrimary,
+                                    selectedTextColor = DeadBoltColors.Primary,
+                                    indicatorColor = DeadBoltColors.Primary,
+                                    unselectedIconColor = DeadBoltColors.Muted,
+                                    unselectedTextColor = DeadBoltColors.Muted,
+                                ),
+                            )
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                Box(modifier = Modifier.padding(innerPadding)) {
+                    when (tab) {
+                        TabRoute.Dashboard -> DashboardScreen(
+                            pairedPc = pairedPc,
+                            activeModules = modules.count { it.enabled },
+                            lastPing = lastPing,
+                            bleMessage = bleMsg,
+                            lastActionMessage = actionMsg,
+                            onPingPc = {
+                                scope.launch { lastPing = repo.pingPc() }
+                            },
+                            onBleScan = {
+                                val uuid = pairedPc?.bleServiceUuid
+                                if (uuid.isNullOrBlank()) {
+                                    bleMsg = "Pair a PC first to save BLE credentials."
+                                } else if (!ble.isBluetoothReady()) {
+                                    bleMsg = "Bluetooth is off. Saved UUID ready: ${uuid.take(8)}…"
+                                } else {
+                                    bleMsg = "Scanning for paired PC over BLE…"
+                                    ble.scanForPairedPc(
+                                        serviceUuidString = uuid,
+                                        onFound = { addr, rssi -> bleMsg = "Found PC ($addr, RSSI $rssi dBm)" },
+                                        onError = { err -> bleMsg = err },
+                                    )
+                                }
+                            },
+                            onQuickAction = { action ->
+                                actionMsg = "Queued signed command: $action"
+                            },
+                            onGoPair = { tab = TabRoute.Pairing },
+                            onLockApp = { unlocked = false },
+                        )
+
+                        TabRoute.Modules -> ModulesScreen(
+                            modules = modules,
+                            onToggleModule = { item, newEnabled ->
+                                val applyToggle = {
+                                    repo.setModuleEnabled(item.definition.id, newEnabled)
+                                    modules = modules.map {
+                                        if (it.definition.id == item.definition.id) it.copy(enabled = newEnabled) else it
+                                    }
+                                    actionMsg = "${item.definition.name}: ${if (newEnabled) "ON" else "OFF"}"
+                                }
+
+                                if (item.definition.requiresBiometric && fingerprintAvailable) {
+                                    BiometricAuthManager.signChallenge(
+                                        activity = activity,
+                                        title = "Approve High-Risk Toggle",
+                                        subtitle = "Sign ${item.definition.name} -> ${if (newEnabled) "ON" else "OFF"}",
+                                        challenge = "${item.definition.id}:$newEnabled:${System.currentTimeMillis()}",
+                                        onSuccess = { applyToggle() },
+                                        onFallbackOrError = { err -> actionMsg = "Cancelled: $err" },
+                                    )
+                                } else {
+                                    applyToggle()
+                                }
+                            },
+                        )
+
+                        TabRoute.Pairing -> PairingScreen(
+                            pairedPc = pairedPc,
+                            statusMessage = pairMsg,
+                            onQrDecoded = { raw ->
+                                repo.savePairingFromQr(raw)
+                                    .onSuccess {
+                                        pairedPc = it
+                                        pairMsg = "Paired ${it.displayName} + saved BLE credentials."
+                                    }
+                                    .onFailure {
+                                        pairMsg = "Invalid QR payload: ${it.message}"
+                                    }
+                            },
+                            onDemoPair = {
+                                pairedPc = repo.saveDemoPairing()
+                                pairMsg = "Simulated QR + BLE handoff complete."
+                            },
+                            onUnpair = {
+                                repo.clearPairing()
+                                pairedPc = null
+                                pairMsg = "Device unpaired."
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

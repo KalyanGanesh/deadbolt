@@ -1,0 +1,11 @@
+{
+  "name": "deadbolt-branding",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node generate-assets.mjs"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2"
+  }
+}

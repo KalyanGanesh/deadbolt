@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://deadbolt.app/contracts/1.0.0/command-envelope.schema.json",
+  "title": "DeadBolt Signed Command Envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "commandId",
+    "targetDeviceId",
+    "signerDeviceId",
+    "moduleId",
+    "action",
+    "payload",
+    "nonce",
+    "issuedAt",
+    "expiresAt",
+    "ed25519Signature"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "commandId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "targetDeviceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "signerDeviceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "moduleId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{2,48}$"
+    },
+    "action": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{1,48}$"
+    },
+    "payload": {
+      "type": "object"
+    },
+    "nonce": {
+      "type": "string",
+      "minLength": 24,
+      "maxLength": 128
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "biometricChallengeId": {
+      "type": ["string", "null"],
+      "format": "uuid"
+    },
+    "ed25519Signature": {
+      "type": "string",
+      "minLength": 64,
+      "description": "Base64-encoded Ed25519 signature over canonical JSON without ed25519Signature field."
+    }
+  }
+}

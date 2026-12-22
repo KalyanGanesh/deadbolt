@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DeadBolt</string>
+    <string name="tile_label">DeadBolt Lock</string>
+    <string name="widget_description">Quick ping and lock controls for your paired DeadBolt PC.</string>
+</resources>

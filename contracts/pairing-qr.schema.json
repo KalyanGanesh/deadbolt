@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://deadbolt.app/contracts/1.0.0/pairing-qr.schema.json",
+  "title": "DeadBolt QR Pairing Payload",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "sessionId",
+    "pcDeviceId",
+    "pcDisplayName",
+    "pcEd25519PublicKey",
+    "pcEcdhPublicKey",
+    "bleServiceUuid",
+    "nonce",
+    "issuedAt",
+    "expiresAt"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "sessionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "pcDeviceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "pcDisplayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "pcEd25519PublicKey": {
+      "type": "string",
+      "minLength": 40
+    },
+    "pcEcdhPublicKey": {
+      "type": "string",
+      "minLength": 40
+    },
+    "bleMac": {
+      "type": ["string", "null"],
+      "pattern": "^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"
+    },
+    "bleServiceUuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "nonce": {
+      "type": "string",
+      "minLength": 24,
+      "maxLength": 128
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

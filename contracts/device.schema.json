@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://deadbolt.app/contracts/1.0.0/device.schema.json",
+  "title": "DeadBolt Device",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "deviceId",
+    "userId",
+    "platform",
+    "displayName",
+    "ed25519PublicKey",
+    "ecdhPublicKey",
+    "isTrustedPrimary",
+    "appVersion",
+    "createdAt",
+    "lastSeenAt"
+  ],
+  "properties": {
+    "deviceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "platform": {
+      "type": "string",
+      "enum": ["windows", "android"]
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "ed25519PublicKey": {
+      "type": "string",
+      "description": "Base64-encoded Ed25519 public key (SPKI DER or raw 32 bytes)."
+    },
+    "ecdhPublicKey": {
+      "type": "string",
+      "description": "Base64-encoded X25519 / P-256 public key for encrypted handoff."
+    },
+    "bleMac": {
+      "type": ["string", "null"],
+      "pattern": "^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"
+    },
+    "bleServiceUuid": {
+      "type": ["string", "null"],
+      "format": "uuid"
+    },
+    "isTrustedPrimary": {
+      "type": "boolean"
+    },
+    "appVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+    },
+    "uiVersion": {
+      "type": ["string", "null"],
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+    },
+    "osVersion": {
+      "type": ["string", "null"],
+      "maxLength": 80
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lastSeenAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

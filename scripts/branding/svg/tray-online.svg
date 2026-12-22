@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Monochrome Online tray icon: solid shield-lock with crisp open bolt notch -->
+  <path d="M21 28V20C21 13.9249 25.9249 9 32 9C38.0751 9 43 13.9249 43 20V28" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M18 26H46C50.4183 26 54 29.5817 54 34V47C54 51.4183 50.4183 55 46 55H18C13.5817 55 10 51.4183 10 47V34C10 29.5817 13.5817 26 18 26ZM31 32L25 42H31L29 49L38 38H32L34 32H31Z" fill="#FFFFFF"/>
+</svg>

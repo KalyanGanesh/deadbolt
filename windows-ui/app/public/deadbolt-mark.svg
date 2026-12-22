@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <!-- Minimal monochrome transparent mark for headers, adaptive icons & favicons -->
+  <path d="M88 112V82C88 59.9086 105.909 42 128 42C150.091 42 168 59.9086 168 82V112" stroke="#F8FAFC" stroke-width="18" stroke-linecap="round"/>
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M86 106H170C183.255 106 194 116.745 194 130V146H170C165.582 146 162 149.582 162 154V164C162 168.418 165.582 172 170 172H194V188C194 201.255 183.255 212 170 212H86C72.7452 212 62 201.255 62 188V130C62 116.745 72.7452 106 86 106ZM126 130L106 162H122L116 188L142 152H125L134 130H126Z" fill="#F8FAFC"/>
+  <rect x="170" y="152" width="32" height="14" rx="4" fill="#38BDF8"/>
+</svg>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>DeadBolt.Panel</AssemblyName>
+    <ApplicationIcon>assets\deadbolt.ico</ApplicationIcon>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <ProjectReference Include="..\..\windows-engine\src\DeadBolt.Contracts\DeadBolt.Contracts.csproj" />
+    <ProjectReference Include="..\..\windows-engine\src\DeadBolt.Core\DeadBolt.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="assets\*.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

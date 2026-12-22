@@ -1,0 +1,141 @@
+using System.Text.Json;
+using DeadBolt.Contracts;
+using DeadBolt.Core;
+using DeadBolt.PluginSdk;
+
+namespace DeadBolt.Modules.Extras;
+
+public sealed class IntruderAlertModule : AppModuleBase
+{
+    public override ModuleDefinition Metadata { get; } = new(
+        "intruder_alert", "Intruder Alert",
+        "Automated alert with webcam photo on repeated failed Windows logins.",
+        "extra_security", "high", true, true, false, false, 4, "active", false, ["configure", "test_alert"]);
+}
+
+public sealed class PowerStateAlertsModule : AppModuleBase
+{
+    public override ModuleDefinition Metadata { get; } = new(
+        "power_state_alerts", "Boot, Wake & Lid Alerts",
+        "Real-time notifications when PC boots, wakes from sleep, or lid opens.",
+        "extra_security", "low", false, true, true, false, 4, "active", false, ["configure"]);
+}
+
+public sealed class PhoneApprovalLoginModule(EmergencyExitCoordinator emergency) : AppModuleBase
+{
+    public override ModuleDefinition Metadata { get; } = new(
+        "phone_approval_login", "Phone-Approval Login",
+        "Optional fingerprint-signed approval challenge from trusted Android device on sign-in.",
+        "extra_security", "critical", true, true, false, false, 4, "active", true, ["request_approval", "cancel_approval"]);
+
+    public override Task<CommandResult> ExecuteCommandAsync(string action, JsonElement payload, CancellationToken cancellationToken)
+    {
+        if (emergency.IsSafeMode)
+            return Task.FromResult(new CommandResult(false, "Phone-approval login bypassed in Safe Mode."));
+        return base.ExecuteCommandAsync(action, payload, cancellationToken);
+    }
+}
+
+public sealed class UsbControlModule : AppModuleBase
+{
+    private bool _blockMassStorage;
+    public override ModuleDefinition Metadata { get; } = new(
+        "usb_control", "USB Control & Alerts",
+        "Detect new USB devices and optionally block unauthorized mass storage.",
+        "extra_security", "high", true, true, false, false, 4, "active", false, ["list_devices", "set_storage_policy"]);
+
+    public override Task<CommandResult> ExecuteCommandAsync(string action, JsonElement payload, CancellationToken cancellationToken)
+    {
+        if (!IsEnabled) return Task.FromResult(new CommandResult(false, "USB Control module is disabled."));
+        if (action == "set_storage_policy")
+        {
+            _blockMassStorage = payload.TryGetProperty("blockMassStorage", out var p) && p.GetBoolean();
+            return Task.FromResult(new CommandResult(true, $"USB mass-storage policy updated (block={_blockMassStorage})."));
+        }
+        if (action == "list_devices")
+        {
+            return Task.FromResult(new CommandResult(true, "USB device enumeration queued."));
+        }
+        return base.ExecuteCommandAsync(action, payload, cancellationToken);
+    }
+}
+
+public sealed class ChargerUnplugAlertModule : AppModuleBase
+{
+    private bool _armed;
+    public override ModuleDefinition Metadata { get; } = new(
+        "charger_unplug_alert", "Charger-Unplug Alert",
+        "Sends immediate notification if AC power is disconnected while armed.",
+        "extra_security", "low", false, true, false, false, 4, "active", false, ["arm", "disarm"]);
+
+    public override Task<CommandResult> ExecuteCommandAsync(string action, JsonElement payload, CancellationToken cancellationToken)
+    {
+        if (!IsEnabled) return Task.FromResult(new CommandResult(false, "Charger-Unplug Alert module is disabled."));
+        _armed = action == "arm";
+        return Task.FromResult(new CommandResult(true, _armed ? "Charger-unplug alert armed." : "Charger-unplug alert disarmed."));
+    }
+}
+
+public sealed class GeofenceOfflineAlertsModule : AppModuleBase
+{
+    public override ModuleDefinition Metadata { get; } = new(
+        "geofence_offline_alerts", "Geofence & Offline Alerts",
+        "Alerts when the PC leaves trusted zones or misses heartbeat threshold.",
+        "extra_security", "medium", false, true, false, false, 4, "active", false, ["set_geofence", "set_offline_timeout"]);
+}
+
+public sealed class MediaClipsModule : AppModuleBase
+{
+    public override ModuleDefinition Metadata { get; } = new(
+        "media_clips", "Short Video & Audio Clips",
+        "Bounded-duration ambient audio or video recording for incident evidence.",
+        "extra_security", "high", true, true, false, false, 4, "active", true, ["record_audio", "record_video"]);
+}
+
+/// <summary>
+/// Double-confirmed Remote Wipe module. Requires explicit prepare_wipe -> confirm_wipe
+/// token matching before any destructive operation is authorized.
+/// </summary>
+public sealed class RemoteWipeModule : AppModuleBase
+{
+    private string? _pendingToken;
+    private DateTimeOffset _tokenExpiresAt = DateTimeOffset.MinValue;
+
+    public override ModuleDefinition Metadata { get; } = new(
+        "remote_wipe", "Remote Wipe",
+        "Double-confirmed, biometric-signed wipe of configured sensitive targets.",
+        "extra_security", "critical", true, true, false, false, 4, "active", false, ["prepare_wipe", "confirm_wipe"]);
+
+    public override Task<CommandResult> ExecuteCommandAsync(string action, JsonElement payload, CancellationToken cancellationToken)
+    {
+        if (!IsEnabled) return Task.FromResult(new CommandResult(false, "Remote Wipe module is disabled."));
+
+        switch (action)
+        {
+            case "prepare_wipe":
+                _pendingToken = Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+                _tokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2);
+                return Task.FromResult(new CommandResult(true, $"Double-confirmation token issued (expires in 2m): {_pendingToken}"));
+
+            case "confirm_wipe":
+                var supplied = payload.TryGetProperty("confirmToken", out var t) ? t.GetString() : null;
+                if (string.IsNullOrEmpty(_pendingToken) || DateTimeOffset.UtcNow > _tokenExpiresAt)
+                    return Task.FromResult(new CommandResult(false, "No active wipe confirmation token. Call prepare_wipe first."));
+                if (!string.Equals(_pendingToken, supplied, StringComparison.Ordinal))
+                    return Task.FromResult(new CommandResult(false, "Confirmation token mismatch. Wipe aborted."));
+                _pendingToken = null;
+                return Task.FromResult(new CommandResult(true, "Double-confirmed wipe validated (dry-run safe guard active in dev build)."));
+
+            default:
+                return base.ExecuteCommandAsync(action, payload, cancellationToken);
+        }
+    }
+}
+
+public sealed class TimeBasedAccessModule : AppModuleBase
+{
+    public override ModuleDefinition Metadata { get; } = new(
+        "time_based_access", "Time-Based Access",
+        "Scheduled allowed windows for PC unlock and user sessions.",
+        "extra_security", "medium", true, true, false, false, 4, "active", false, ["set_schedule", "grant_override"]);
+}

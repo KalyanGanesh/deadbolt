@@ -1,0 +1,54 @@
+# Secrets & local signing keys (NEVER commit)
+.local-keys/
+*.jks
+*.keystore
+*.pfx
+*.p12
+*.key
+*.pem
+!ota/public-keys/*.pub.pem
+.env
+.env.*
+!.env.example
+
+# .NET / Visual Studio / WiX
+bin/
+obj/
+publish/
+artifacts/
+dist-release/
+*.user
+*.suo
+*.cache
+.vs/
+*.wixobj
+*.wixpdb
+*.msi
+*.cab
+
+# Node / Web
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+.pnpm-store/
+
+# Android / Gradle
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+captures/
+
+# Supabase local
+supabase/.temp/
+supabase/.branches/
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log
+*.jsonl
+coverage/

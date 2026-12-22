@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: Validate Contracts & OTA Schema
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate JSON Schemas & Module Registry
+        working-directory: scripts/contracts
+        run: |
+          npm install --no-audit --no-fund
+          npm run validate
+
+  branding:
+    name: Verify Branding Asset Generator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run SVG -> ICO/BMP/Mipmap generator
+        working-directory: scripts/branding
+        run: |
+          npm install --no-audit --no-fund
+          npm run generate
+
+  windows-ui:
+    name: Build Windows Control Panel UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Typecheck & build React app (when scaffolded)
+        run: |
+          if [ -f windows-ui/app/package.json ]; then
+            cd windows-ui/app
+            npm install --no-audit --no-fund
+            npx tsc --noEmit
+            npm run build
+          else
+            echo "windows-ui/app not yet scaffolded (Phase 1)."
+          fi
+
+  windows-engine:
+    name: Build & Test Windows Engine (.NET 10)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore, build, and test (when scaffolded)
+        shell: pwsh
+        run: |
+          if (Test-Path windows-engine/DeadBolt.sln) {
+            dotnet test windows-engine/DeadBolt.sln -c Release --nologo
+          } else {
+            Write-Host "windows-engine/DeadBolt.sln not yet scaffolded (Phase 1)."
+          }

@@ -1,0 +1,644 @@
+{
+    "manifestVersion":  "1.0.0",
+    "contractVersion":  "1.0.0",
+    "modules":  [
+                    {
+                        "id":  "service_core",
+                        "name":  "Service \u0026 Watchdog",
+                        "description":  "Headless Windows Service with boot auto-start and mutual-heartbeat Watchdog process.",
+                        "category":  "foundation",
+                        "riskLevel":  "high",
+                        "requiresBiometric":  true,
+                        "userToggleable":  false,
+                        "defaultEnabled":  true,
+                        "alwaysActive":  true,
+                        "phase":  1,
+                        "status":  "active",
+                        "actions":  [
+                                        "status",
+                                        "heartbeat"
+                                    ]
+                    },
+                    {
+                        "id":  "tamper_protection",
+                        "name":  "Tamper Protection",
+                        "description":  "ACL-hardened service DACL requiring admin CLI + passphrase or recovery code to stop/uninstall.",
+                        "category":  "foundation",
+                        "riskLevel":  "critical",
+                        "requiresBiometric":  true,
+                        "userToggleable":  false,
+                        "defaultEnabled":  true,
+                        "alwaysActive":  true,
+                        "phase":  1,
+                        "status":  "active",
+                        "actions":  [
+                                        "verify_dacl",
+                                        "request_maintenance_window"
+                                    ]
+                    },
+                    {
+                        "id":  "command_crypto",
+                        "name":  "Signed Command Bus",
+                        "description":  "Ed25519 signature verification, nonce replay cache, and TTL enforcement for remote commands.",
+                        "category":  "foundation",
+                        "riskLevel":  "critical",
+                        "requiresBiometric":  false,
+                        "userToggleable":  false,
+                        "defaultEnabled":  true,
+                        "alwaysActive":  true,
+                        "phase":  1,
+                        "status":  "active",
+                        "actions":  [
+                                        "verify_envelope"
+                                    ]
+                    },
+                    {
+                        "id":  "audit_log",
+                        "name":  "Hash-Chained Audit Log",
+                        "description":  "Append-only SHA-256 hash-chained local and synced security event ledger.",
+                        "category":  "foundation",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  false,
+                        "userToggleable":  false,
+                        "defaultEnabled":  true,
+                        "alwaysActive":  true,
+                        "phase":  1,
+                        "status":  "active",
+                        "actions":  [
+                                        "query",
+                                        "verify_chain",
+                                        "export"
+                                    ]
+                    },
+                    {
+                        "id":  "emergency_exit",
+                        "name":  "Emergency Exit Safeguards",
+                        "description":  "Safety timers, emergency hotkey, BLE offline unlock, offline TOTP, recovery codes, growing-delay admin passphrase, and Safe Mode fallback.",
+                        "category":  "emergency",
+                        "riskLevel":  "critical",
+                        "requiresBiometric":  false,
+                        "userToggleable":  false,
+                        "defaultEnabled":  true,
+                        "alwaysActive":  true,
+                        "phase":  3,
+                        "status":  "active",
+                        "actions":  [
+                                        "unlock_ble",
+                                        "unlock_totp",
+                                        "unlock_recovery",
+                                        "trigger_safe_mode"
+                                    ]
+                    },
+                    {
+                        "id":  "webcam_capture",
+                        "name":  "Webcam Capture",
+                        "description":  "Remote photo, burst, short clip, and wrong-password attempt capture.",
+                        "category":  "core",
+                        "riskLevel":  "high",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  3,
+                        "status":  "active",
+                        "actions":  [
+                                        "capture_photo",
+                                        "capture_burst",
+                                        "capture_clip"
+                                    ]
+                    },
+                    {
+                        "id":  "screenshots",
+                        "name":  "Screenshots",
+                        "description":  "On-demand desktop screenshot capture returned over encrypted channel.",
+                        "category":  "core",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  true,
+                        "phase":  3,
+                        "status":  "active",
+                        "actions":  [
+                                        "capture_screen"
+                                    ]
+                    },
+                    {
+                        "id":  "input_block",
+                        "name":  "Keyboard \u0026 Mouse Block",
+                        "description":  "Temporarily lock local input devices with mandatory safety timer and emergency hotkey.",
+                        "category":  "core",
+                        "riskLevel":  "high",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "hasSafetyTimer":  true,
+                        "phase":  3,
+                        "status":  "active",
+                        "actions":  [
+                                        "block_input",
+                                        "unblock_input"
+                                    ]
+                    },
+                    {
+                        "id":  "loud_alarm",
+                        "name":  "Loud Alarm",
+                        "description":  "Forces system volume up and plays a high-decibel locator siren.",
+                        "category":  "core",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  true,
+                        "hasSafetyTimer":  true,
+                        "phase":  3,
+                        "status":  "active",
+                        "actions":  [
+                                        "start_alarm",
+                                        "stop_alarm"
+                                    ]
+                    },
+                    {
+                        "id":  "audio_control",
+                        "name":  "Mute \u0026 Volume Control",
+                        "description":  "Remote system mute/unmute and master volume level control.",
+                        "category":  "core",
+                        "riskLevel":  "low",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  true,
+                        "phase":  3,
+                        "status":  "active",
+                        "actions":  [
+                                        "set_volume",
+                                        "mute",
+                                        "unmute"
+                                    ]
+                    },
+                    {
+                        "id":  "location_tracking",
+                        "name":  "Location Tracking",
+                        "description":  "Ongoing device location via Wi-Fi triangulation with IP geolocation fallback.",
+                        "category":  "core",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  3,
+                        "status":  "active",
+                        "actions":  [
+                                        "get_location",
+                                        "start_tracking",
+                                        "stop_tracking"
+                                    ]
+                    },
+                    {
+                        "id":  "lock_message",
+                        "name":  "Lock-Screen Message",
+                        "description":  "Display a custom recovery or warning banner on the Windows lock screen.",
+                        "category":  "core",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  true,
+                        "phase":  3,
+                        "status":  "active",
+                        "actions":  [
+                                        "show_message",
+                                        "clear_message"
+                                    ]
+                    },
+                    {
+                        "id":  "intruder_alert",
+                        "name":  "Intruder Alert",
+                        "description":  "Automated alert with webcam photo on repeated failed Windows logins.",
+                        "category":  "extra_security",
+                        "riskLevel":  "high",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "configure",
+                                        "test_alert"
+                                    ]
+                    },
+                    {
+                        "id":  "power_state_alerts",
+                        "name":  "Boot, Wake \u0026 Lid Alerts",
+                        "description":  "Real-time notifications when PC boots, wakes from sleep, or lid opens.",
+                        "category":  "extra_security",
+                        "riskLevel":  "low",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  true,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "configure"
+                                    ]
+                    },
+                    {
+                        "id":  "phone_approval_login",
+                        "name":  "Phone-Approval Login",
+                        "description":  "Optional fingerprint-signed approval challenge from trusted Android device on sign-in.",
+                        "category":  "extra_security",
+                        "riskLevel":  "critical",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "hasSafetyTimer":  true,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "request_approval",
+                                        "cancel_approval"
+                                    ]
+                    },
+                    {
+                        "id":  "usb_control",
+                        "name":  "USB Control \u0026 Alerts",
+                        "description":  "Detect new USB devices and optionally block unauthorized mass storage.",
+                        "category":  "extra_security",
+                        "riskLevel":  "high",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "list_devices",
+                                        "set_storage_policy"
+                                    ]
+                    },
+                    {
+                        "id":  "charger_unplug_alert",
+                        "name":  "Charger-Unplug Alert",
+                        "description":  "Sends immediate notification if AC power is disconnected while armed.",
+                        "category":  "extra_security",
+                        "riskLevel":  "low",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "arm",
+                                        "disarm"
+                                    ]
+                    },
+                    {
+                        "id":  "geofence_offline_alerts",
+                        "name":  "Geofence \u0026 Offline Alerts",
+                        "description":  "Alerts when the PC leaves trusted zones or misses heartbeat threshold.",
+                        "category":  "extra_security",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "set_geofence",
+                                        "set_offline_timeout"
+                                    ]
+                    },
+                    {
+                        "id":  "media_clips",
+                        "name":  "Short Video \u0026 Audio Clips",
+                        "description":  "Bounded-duration ambient audio or video recording for incident evidence.",
+                        "category":  "extra_security",
+                        "riskLevel":  "high",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "hasSafetyTimer":  true,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "record_audio",
+                                        "record_video"
+                                    ]
+                    },
+                    {
+                        "id":  "remote_wipe",
+                        "name":  "Remote Wipe",
+                        "description":  "Double-confirmed, biometric-signed wipe of configured sensitive targets.",
+                        "category":  "extra_security",
+                        "riskLevel":  "critical",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "prepare_wipe",
+                                        "confirm_wipe"
+                                    ]
+                    },
+                    {
+                        "id":  "time_based_access",
+                        "name":  "Time-Based Access",
+                        "description":  "Scheduled allowed windows for PC unlock and user sessions.",
+                        "category":  "extra_security",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "set_schedule",
+                                        "grant_override"
+                                    ]
+                    },
+                    {
+                        "id":  "remote_power",
+                        "name":  "Remote Power Control",
+                        "description":  "Shutdown, restart, sleep, or hibernate the Windows PC remotely.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "high",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  true,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "shutdown",
+                                        "restart",
+                                        "sleep",
+                                        "hibernate"
+                                    ]
+                    },
+                    {
+                        "id":  "live_stream",
+                        "name":  "Live Screen \u0026 Webcam View",
+                        "description":  "Encrypted low-latency remote screen and camera live feed.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "high",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "hasSafetyTimer":  true,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "start_screen",
+                                        "start_webcam",
+                                        "stop_stream"
+                                    ]
+                    },
+                    {
+                        "id":  "file_transfer",
+                        "name":  "File Transfer",
+                        "description":  "Chunked, checksum-verified file upload/download between phone and PC.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "high",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "list",
+                                        "upload",
+                                        "download"
+                                    ]
+                    },
+                    {
+                        "id":  "system_monitor",
+                        "name":  "System Monitor",
+                        "description":  "Live CPU, RAM, GPU, disk, network, and process telemetry stream.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "low",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  true,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "snapshot",
+                                        "list_processes"
+                                    ]
+                    },
+                    {
+                        "id":  "remote_input",
+                        "name":  "Remote Trackpad \u0026 Keyboard",
+                        "description":  "Control cursor movement, clicks, scroll, and keystrokes from Android.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "move",
+                                        "click",
+                                        "type_text"
+                                    ]
+                    },
+                    {
+                        "id":  "media_control",
+                        "name":  "Media Control",
+                        "description":  "Play/pause, skip tracks, and inspect currently playing media.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "low",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  true,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "play_pause",
+                                        "next",
+                                        "previous"
+                                    ]
+                    },
+                    {
+                        "id":  "clipboard_sync",
+                        "name":  "Clipboard Sync",
+                        "description":  "Opt-in encrypted clipboard sharing between paired devices.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "push",
+                                        "pull"
+                                    ]
+                    },
+                    {
+                        "id":  "notification_mirror",
+                        "name":  "Notification Mirroring",
+                        "description":  "Forward selected PC notifications to trusted Android device.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "low",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "configure",
+                                        "dismiss"
+                                    ]
+                    },
+                    {
+                        "id":  "remote_launch",
+                        "name":  "Open Apps \u0026 Websites",
+                        "description":  "Launch allow-listed desktop applications or URLs remotely.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "open_app",
+                                        "open_url"
+                                    ]
+                    },
+                    {
+                        "id":  "encrypted_backup",
+                        "name":  "Encrypted Auto Backup",
+                        "description":  "Scheduled client-side encrypted backups of selected folders.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  true,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "run_now",
+                                        "configure"
+                                    ]
+                    },
+                    {
+                        "id":  "focus_screentime",
+                        "name":  "Screen-Time \u0026 Focus",
+                        "description":  "Track app usage durations and trigger optional focus session reminders.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "low",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "get_stats",
+                                        "start_focus"
+                                    ]
+                    },
+                    {
+                        "id":  "routines",
+                        "name":  "Routines",
+                        "description":  "User-defined triggers chaining permitted DeadBolt actions.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "list",
+                                        "save",
+                                        "run"
+                                    ]
+                    },
+                    {
+                        "id":  "reports",
+                        "name":  "Daily \u0026 Weekly Reports",
+                        "description":  "Automated security and activity digest summaries.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "low",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "generate_now"
+                                    ]
+                    },
+                    {
+                        "id":  "voice_commands",
+                        "name":  "Voice Commands",
+                        "description":  "Hands-free trigger mapping to safe, non-destructive actions.",
+                        "category":  "rich_extras",
+                        "riskLevel":  "medium",
+                        "requiresBiometric":  false,
+                        "userToggleable":  true,
+                        "defaultEnabled":  false,
+                        "phase":  4,
+                        "status":  "active",
+                        "actions":  [
+                                        "dispatch"
+                                    ]
+                    },
+                    {
+                        "id":  "panic_mode",
+                        "name":  "Panic Mode",
+                        "description":  "Deferred reserved hook: coordinated multi-module emergency lockdown.",
+                        "category":  "deferred",
+                        "riskLevel":  "critical",
+                        "requiresBiometric":  true,
+                        "userToggleable":  false,
+                        "defaultEnabled":  false,
+                        "phase":  null,
+                        "status":  "deferred",
+                        "actions":  [
+
+                                    ]
+                    },
+                    {
+                        "id":  "app_control",
+                        "name":  "App Blocking \u0026 Visibility",
+                        "description":  "Deferred reserved hook: application execution control and visibility manager.",
+                        "category":  "deferred",
+                        "riskLevel":  "high",
+                        "requiresBiometric":  true,
+                        "userToggleable":  false,
+                        "defaultEnabled":  false,
+                        "phase":  null,
+                        "status":  "deferred",
+                        "actions":  [
+
+                                    ]
+                    },
+                    {
+                        "id":  "folder_vault",
+                        "name":  "Folder Protection (Vault / Honeypot)",
+                        "description":  "Deferred reserved hook: encrypted folder vault and honeypot tripwires.",
+                        "category":  "deferred",
+                        "riskLevel":  "critical",
+                        "requiresBiometric":  true,
+                        "userToggleable":  false,
+                        "defaultEnabled":  false,
+                        "phase":  null,
+                        "status":  "deferred",
+                        "actions":  [
+
+                                    ]
+                    },
+                    {
+                        "id":  "auto_lock_rules",
+                        "name":  "Auto-Lock Rules",
+                        "description":  "Deferred reserved hook: context-aware automatic lock rule engine.",
+                        "category":  "deferred",
+                        "riskLevel":  "high",
+                        "requiresBiometric":  true,
+                        "userToggleable":  false,
+                        "defaultEnabled":  false,
+                        "phase":  null,
+                        "status":  "deferred",
+                        "actions":  [
+
+                                    ]
+                    }
+                ]
+}

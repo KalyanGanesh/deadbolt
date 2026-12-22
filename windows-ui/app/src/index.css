@@ -1,0 +1,402 @@
+@layer ui-sdk;
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@ui-sdk/core/layer.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--db-bg);
+  --color-foreground: var(--db-fg);
+  --color-card: var(--db-surface);
+  --color-card-foreground: var(--db-fg);
+  --color-popover: var(--db-surface-elevated);
+  --color-popover-foreground: var(--db-fg);
+  --color-primary: var(--db-accent);
+  --color-primary-foreground: var(--db-accent-fg);
+  --color-secondary: var(--db-surface-muted);
+  --color-secondary-foreground: var(--db-fg);
+  --color-muted: var(--db-surface-muted);
+  --color-muted-foreground: var(--db-fg-muted);
+  --color-accent: var(--db-accent-soft);
+  --color-accent-foreground: var(--db-accent);
+  --color-border: var(--db-border);
+  --color-input: var(--db-border);
+  --color-ring: var(--db-accent);
+  --font-sans: var(--db-font-body);
+  --font-display: var(--db-font-display);
+  --font-mono: var(--db-font-mono);
+}
+
+:root {
+  color-scheme: dark;
+  --db-bg: #0b1220;
+  --db-bg-gradient: radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.14), transparent 40%), radial-gradient(circle at 88% 85%, rgba(99, 102, 241, 0.12), transparent 45%), #0b1220;
+  --db-surface: rgba(17, 25, 40, 0.72);
+  --db-surface-elevated: rgba(23, 34, 56, 0.88);
+  --db-surface-muted: rgba(30, 41, 59, 0.56);
+  --db-fg: #f1f5f9;
+  --db-fg-muted: #94a3b8;
+  --db-border: rgba(148, 163, 184, 0.22);
+  --db-border-strong: rgba(56, 189, 248, 0.45);
+  --db-accent: #38bdf8;
+  --db-accent-fg: #062133;
+  --db-accent-soft: rgba(56, 189, 248, 0.14);
+  --db-accent-2: #818cf8;
+  --db-ok: #34d399;
+  --db-warn: #fbbf24;
+  --db-alert: #fda4af; /* Flat soft rose text only — NO red glow anywhere */
+  --db-chart-1: #38bdf8;
+  --db-chart-2: #818cf8;
+  --db-chart-3: #34d399;
+  --db-chart-4: #fbbf24;
+  --db-radius: 1rem;
+  --db-radius-sm: 0.7rem;
+  --db-card-shadow: 0 12px 36px rgba(2, 6, 23, 0.38);
+  --db-backdrop: blur(18px);
+  --db-font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --db-font-body: "Inter", system-ui, sans-serif;
+  --db-font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --db-pad: 1.25rem;
+  --db-gap: 1rem;
+  --db-anim-scale: 1;
+  scrollbar-color: var(--db-border-strong) transparent;
+}
+
+/* ===== 1. FROST GLASS (Frosted glass, fluid springs, rounded cards) ===== */
+[data-theme="frost"] {
+  --db-bg: #0b1220;
+  --db-bg-gradient: radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.16), transparent 40%), radial-gradient(circle at 86% 80%, rgba(99, 102, 241, 0.14), transparent 46%), #0b1220;
+  --db-surface: rgba(17, 25, 42, 0.68);
+  --db-surface-elevated: rgba(24, 36, 58, 0.9);
+  --db-surface-muted: rgba(30, 44, 68, 0.56);
+  --db-fg: #f1f5f9;
+  --db-fg-muted: #9eb0c8;
+  --db-border: rgba(148, 163, 184, 0.22);
+  --db-border-strong: rgba(56, 189, 248, 0.5);
+  --db-accent: #38bdf8;
+  --db-accent-fg: #041e2f;
+  --db-accent-soft: rgba(56, 189, 248, 0.14);
+  --db-accent-2: #818cf8;
+  --db-chart-1: #38bdf8;
+  --db-chart-2: #a78bfa;
+  --db-chart-3: #34d399;
+  --db-chart-4: #fbbf24;
+  --db-radius: 1rem;
+  --db-radius-sm: 0.72rem;
+  --db-card-shadow: 0 12px 34px rgba(2, 6, 23, 0.42);
+  --db-backdrop: blur(18px);
+  --db-font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --db-font-body: "Inter", system-ui, sans-serif;
+}
+
+[data-theme="frost"][data-font="alt"] {
+  --db-font-display: "Inter", system-ui, sans-serif;
+  --db-font-body: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+}
+
+/* ===== 2. RETRO / PIXELATED (8bitcn style, stepped borders, pixel fonts) ===== */
+[data-theme="retro"] {
+  --db-bg: #121a26;
+  --db-bg-gradient: repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, transparent 2px 6px), #121a26;
+  --db-surface: #1b2636;
+  --db-surface-elevated: #233247;
+  --db-surface-muted: #141d2b;
+  --db-fg: #f8fafc;
+  --db-fg-muted: #b0c4de;
+  --db-border: #64748b;
+  --db-border-strong: #f5c542;
+  --db-accent: #f5c542;
+  --db-accent-fg: #121a26;
+  --db-accent-soft: rgba(245, 197, 66, 0.16);
+  --db-accent-2: #4ade80;
+  --db-ok: #4ade80;
+  --db-warn: #f5c542;
+  --db-alert: #fda4af;
+  --db-chart-1: #f5c542;
+  --db-chart-2: #4ade80;
+  --db-chart-3: #38bdf8;
+  --db-chart-4: #c084fc;
+  --db-radius: 0px;
+  --db-radius-sm: 0px;
+  --db-card-shadow: 4px 4px 0 #070b12;
+  --db-backdrop: none;
+  --db-font-display: "Press Start 2P", "Silkscreen", monospace;
+  --db-font-body: "Silkscreen", "JetBrains Mono", monospace;
+  --db-font-mono: "Silkscreen", "JetBrains Mono", monospace;
+}
+
+[data-theme="retro"][data-font="alt"] {
+  --db-font-display: "Silkscreen", "Press Start 2P", monospace;
+  --db-font-body: "VT323", "JetBrains Mono", monospace;
+}
+
+/* ===== 3. ASCII / CLASSIC TERMINAL (Box borders, phosphor green / amber) ===== */
+[data-theme="ascii"] {
+  --db-bg: #050c07;
+  --db-bg-gradient: repeating-linear-gradient(0deg, rgba(51, 255, 119, 0.03) 0 1px, transparent 1px 3px), #050c07;
+  --db-surface: #07120a;
+  --db-surface-elevated: #0a1a0e;
+  --db-surface-muted: #040905;
+  --db-fg: #9dffb9;
+  --db-fg-muted: #5ab877;
+  --db-border: #1e6b38;
+  --db-border-strong: #33ff77;
+  --db-accent: #33ff77;
+  --db-accent-fg: #041208;
+  --db-accent-soft: rgba(51, 255, 119, 0.12);
+  --db-accent-2: #22d3ee;
+  --db-ok: #33ff77;
+  --db-warn: #ffd166;
+  --db-alert: #e2e8f0;
+  --db-chart-1: #33ff77;
+  --db-chart-2: #16a34a;
+  --db-chart-3: #86efac;
+  --db-chart-4: #22d3ee;
+  --db-radius: 0px;
+  --db-radius-sm: 0px;
+  --db-card-shadow: none;
+  --db-backdrop: none;
+  --db-font-display: "JetBrains Mono", monospace;
+  --db-font-body: "JetBrains Mono", monospace;
+  --db-font-mono: "JetBrains Mono", monospace;
+}
+
+[data-theme="ascii"][data-ascii="amber"] {
+  --db-bg: #0c0803;
+  --db-bg-gradient: repeating-linear-gradient(0deg, rgba(255, 176, 0, 0.035) 0 1px, transparent 1px 3px), #0c0803;
+  --db-surface: #120c04;
+  --db-surface-elevated: #1c1306;
+  --db-surface-muted: #090602;
+  --db-fg: #ffd27d;
+  --db-fg-muted: #c28e34;
+  --db-border: #6e4a0c;
+  --db-border-strong: #ffb000;
+  --db-accent: #ffb000;
+  --db-accent-fg: #140d02;
+  --db-accent-soft: rgba(255, 176, 0, 0.13);
+  --db-ok: #ffd27d;
+  --db-warn: #ffb000;
+  --db-chart-1: #ffb000;
+  --db-chart-2: #d97706;
+  --db-chart-3: #fde68a;
+  --db-chart-4: #fb923c;
+}
+
+[data-theme="ascii"][data-font="alt"] {
+  --db-font-display: "VT323", "JetBrains Mono", monospace;
+  --db-font-body: "VT323", "JetBrains Mono", monospace;
+}
+
+/* ===== 4. MAGLEV CLEAN (Sleek utilitarian downloader-inspired UI) ===== */
+[data-theme="maglev"] {
+  --db-bg: #09090b;
+  --db-bg-gradient: #09090b;
+  --db-surface: #111114;
+  --db-surface-elevated: #18181c;
+  --db-surface-muted: #141418;
+  --db-fg: #fafafa;
+  --db-fg-muted: #a1a1aa;
+  --db-border: #27272a;
+  --db-border-strong: #22d3ee;
+  --db-accent: #22d3ee;
+  --db-accent-fg: #082026;
+  --db-accent-soft: rgba(34, 211, 238, 0.12);
+  --db-accent-2: #818cf8;
+  --db-ok: #10b981;
+  --db-warn: #f59e0b;
+  --db-alert: #fda4af;
+  --db-chart-1: #22d3ee;
+  --db-chart-2: #818cf8;
+  --db-chart-3: #10b981;
+  --db-chart-4: #f59e0b;
+  --db-radius: 0.5rem;
+  --db-radius-sm: 0.375rem;
+  --db-card-shadow: none;
+  --db-backdrop: none;
+  --db-font-display: "Inter", system-ui, sans-serif;
+  --db-font-body: "Inter", system-ui, sans-serif;
+}
+
+[data-theme="maglev"][data-font="alt"] {
+  --db-font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --db-font-body: "JetBrains Mono", monospace;
+}
+
+/* Density modifiers */
+[data-density="compact"] {
+  --db-pad: 0.75rem;
+  --db-gap: 0.625rem;
+}
+[data-density="comfortable"] {
+  --db-pad: 1.15rem;
+  --db-gap: 0.9rem;
+}
+[data-density="spacious"] {
+  --db-pad: 1.5rem;
+  --db-gap: 1.2rem;
+}
+
+html, body, #root {
+  min-height: 100%;
+  background: var(--db-bg-gradient);
+  color: var(--db-fg);
+  font-family: var(--db-font-body);
+}
+
+/* Theme-aware surfaces */
+.db-card {
+  position: relative;
+  background: var(--db-surface);
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+  box-shadow: var(--db-card-shadow);
+  backdrop-filter: var(--db-backdrop);
+  padding: var(--db-pad);
+}
+
+[data-theme="retro"] .db-card {
+  border: 2px solid var(--db-fg);
+  box-shadow: 4px 4px 0 #070b12, inset 0 -2px 0 rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="ascii"] .db-card {
+  border: 1px dashed var(--db-border-strong);
+}
+
+[data-theme="ascii"] .db-card::before {
+  content: "┌";
+  position: absolute;
+  top: -10px;
+  left: -4px;
+  color: var(--db-accent);
+  font-family: var(--db-font-mono);
+  font-size: 13px;
+  line-height: 1;
+  background: var(--db-bg);
+  pointer-events: none;
+}
+
+[data-theme="ascii"] .db-card::after {
+  content: "┘";
+  position: absolute;
+  bottom: -10px;
+  right: -4px;
+  color: var(--db-accent);
+  font-family: var(--db-font-mono);
+  font-size: 13px;
+  line-height: 1;
+  background: var(--db-bg);
+  pointer-events: none;
+}
+
+/* Headings */
+.db-heading {
+  font-family: var(--db-font-display);
+  letter-spacing: -0.02em;
+}
+[data-theme="retro"] .db-heading {
+  letter-spacing: 0.02em;
+  line-height: 1.45;
+  text-transform: uppercase;
+}
+[data-theme="ascii"] .db-heading {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* 8bitcn pixel button polish */
+[data-theme="retro"] .db-btn {
+  border: 2px solid var(--db-fg);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #070b12;
+  font-family: var(--db-font-display);
+  text-transform: uppercase;
+}
+[data-theme="retro"] .db-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #070b12;
+}
+
+/* Responsive data table (@container-query progressive pattern) */
+.db-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(480px, 68vh);
+  container-type: inline-size;
+}
+.db-table-wrapper table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.db-table-wrapper thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--db-surface-elevated);
+}
+@container (width < 640px) {
+  .db-table-wrapper table,
+  .db-table-wrapper thead,
+  .db-table-wrapper tbody,
+  .db-table-wrapper tr,
+  .db-table-wrapper th,
+  .db-table-wrapper td {
+    display: block;
+  }
+  .db-table-wrapper thead {
+    display: none;
+  }
+  .db-table-wrapper tr {
+    margin-block-end: 0.75rem;
+    padding: 0.65rem;
+    border: 1px solid var(--db-border);
+    border-radius: var(--db-radius-sm);
+    background: var(--db-surface-muted);
+  }
+  .db-table-wrapper td::before {
+    content: attr(data-label) ": ";
+    color: var(--db-fg-muted);
+    font-weight: 600;
+  }
+}
+
+/* Legacy scrollbar fallback for older WebKit/Chromium */
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--db-border-strong);
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* Respect reduced motion cleanly on spatial transitions */
+@media (prefers-reduced-motion: reduce) {
+  .db-pulse-dot {
+    animation: none !important;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .db-pulse-dot {
+    animation: db-pulse 2.2s ease-in-out infinite;
+  }
+}
+@keyframes db-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.88); }
+}
+
+/* Tabular numerals for telemetry */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

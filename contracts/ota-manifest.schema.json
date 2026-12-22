@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://deadbolt.app/contracts/1.0.0/ota-manifest.schema.json",
+  "title": "DeadBolt Signed OTA Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifestVersion",
+    "channel",
+    "publishedAt",
+    "artifacts",
+    "ed25519Signature"
+  ],
+  "properties": {
+    "manifestVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "channel": {
+      "type": "string",
+      "enum": ["stable", "beta", "nightly"]
+    },
+    "publishedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "releaseNotesUrl": {
+      "type": "string",
+      "format": "uri"
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "version",
+          "url",
+          "sha256",
+          "sizeBytes"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["windows_msi", "windows_ui_patch", "android_apk"]
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minCoreVersion": {
+            "type": ["string", "null"],
+            "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+          },
+          "mandatory": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    "ed25519Signature": {
+      "type": "string",
+      "minLength": 64,
+      "description": "Base64-encoded Ed25519 signature over canonical JSON without ed25519Signature."
+    }
+  }
+}

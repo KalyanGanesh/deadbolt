@@ -1,0 +1,102 @@
+name: Release Windows MSI
+
+on:
+  push:
+    tags:
+      - "win-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Semantic version (e.g. 0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-msi:
+    name: Native AOT + WebView2 + WiX v5 MSI
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install WiX Toolset v5
+        run: dotnet tool install --global wix --version 5.0.2
+
+      - name: Generate branding assets
+        working-directory: scripts/branding
+        run: |
+          npm install --no-audit --no-fund
+          npm run generate
+
+      - name: Build Windows UI bundle
+        shell: pwsh
+        run: |
+          if (Test-Path windows-ui/app/package.json) {
+            Push-Location windows-ui/app
+            npm install --no-audit --no-fund
+            npm run build
+            Pop-Location
+          }
+
+      - name: Publish Native AOT engine & WebView2 host
+        shell: pwsh
+        run: |
+          $ver = if ("${{ github.event.inputs.version }}") { "${{ github.event.inputs.version }}" } else { "${{ github.ref_name }}" -replace '^win-v', '' }
+          Write-Host "Target Windows release version: $ver"
+          if (-not (Test-Path windows-engine/DeadBolt.sln)) {
+            throw "windows-engine/DeadBolt.sln missing (implemented in Phase 1)."
+          }
+          dotnet publish windows-engine/src/DeadBolt.Service/DeadBolt.Service.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
+          dotnet publish windows-engine/src/DeadBolt.Watchdog/DeadBolt.Watchdog.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
+          dotnet publish windows-engine/src/DeadBolt.Cli/DeadBolt.Cli.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
+          if (Test-Path windows-ui/host/DeadBolt.Panel.csproj) {
+            dotnet publish windows-ui/host/DeadBolt.Panel.csproj -c Release -r win-x64 /p:PublishReadyToRun=true /p:Version=$ver
+          }
+
+      - name: Build WiX v5 MSI
+        shell: pwsh
+        run: |
+          $ver = if ("${{ github.event.inputs.version }}") { "${{ github.event.inputs.version }}" } else { "${{ github.ref_name }}" -replace '^win-v', '' }
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+          wix build windows-engine/src/DeadBolt.Installer/Package.wxs `
+            -d Version=$ver `
+            -ext WixToolset.UI.wixext `
+            -o "dist-release/DeadBolt-$ver-x64.msi"
+
+      - name: Optional Authenticode sign (when WIN_CERT_PFX_B64 secret is set)
+        shell: pwsh
+        env:
+          WIN_CERT_PFX_B64: ${{ secrets.WIN_CERT_PFX_B64 }}
+          WIN_CERT_PASS: ${{ secrets.WIN_CERT_PASS }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WIN_CERT_PFX_B64)) {
+            Write-Host "WIN_CERT_PFX_B64 not configured; leaving MSI unsigned."
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "deadbolt-sign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WIN_CERT_PFX_B64))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Sort-Object FullName -Descending | Select-Object -First 1
+          Get-ChildItem dist-release/*.msi | ForEach-Object {
+            & $signtool.FullName sign /f $pfx /p $env:WIN_CERT_PASS /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $_.FullName
+          }
+          Remove-Item $pfx -Force
+
+      - name: Upload MSI artifact & SHA-256 checksum
+        shell: pwsh
+        run: |
+          Get-FileHash dist-release/*.msi -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))"
+          } | Set-Content dist-release/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-msi
+          path: dist-release/*

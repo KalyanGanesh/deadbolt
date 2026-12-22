@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="12dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="DeadBolt"
+            android:textColor="#F1F5F9"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Tap to ping PC"
+            android:textColor="#9EB0C8"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/widget_btn_ping"
+        android:layout_width="wrap_content"
+        android:layout_height="36dp"
+        android:layout_marginEnd="6dp"
+        android:backgroundTint="#1E2C44"
+        android:text="Ping"
+        android:textAllCaps="false"
+        android:textColor="#38BDF8"
+        android:textSize="12sp" />
+
+    <Button
+        android:id="@+id/widget_btn_lock"
+        android:layout_width="wrap_content"
+        android:layout_height="36dp"
+        android:backgroundTint="#38BDF8"
+        android:text="Lock"
+        android:textAllCaps="false"
+        android:textColor="#041E2F"
+        android:textSize="12sp" />
+</LinearLayout>

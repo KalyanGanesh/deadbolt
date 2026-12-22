@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#0B1220"/>
+  <rect x="12" y="12" width="232" height="232" rx="52" stroke="#1E293B" stroke-width="4"/>
+  <!-- Shackle -->
+  <path d="M88 112V82C88 59.9086 105.909 42 128 42C150.091 42 168 59.9086 168 82V112" stroke="#E2E8F0" stroke-width="18" stroke-linecap="round"/>
+  <!-- Lock body -->
+  <rect x="62" y="106" width="132" height="106" rx="24" fill="#F8FAFC"/>
+  <!-- DeadBolt crossbar recess -->
+  <rect x="148" y="144" width="52" height="30" rx="8" fill="#0B1220"/>
+  <rect x="164" y="150" width="38" height="18" rx="5" fill="#38BDF8"/>
+  <!-- Keyhole bolt cutout -->
+  <path d="M126 130L106 162H122L116 188L142 152H125L134 130H126Z" fill="#0B1220"/>
+</svg>

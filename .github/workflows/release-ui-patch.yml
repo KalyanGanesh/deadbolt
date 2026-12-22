@@ -1,0 +1,86 @@
+name: Release UI Hot-Patch
+
+on:
+  push:
+    tags:
+      - "ui-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "UI patch semantic version (e.g. 0.1.1)"
+        required: true
+        type: string
+      min_core_version:
+        description: "Minimum compatible Windows Engine version"
+        required: false
+        default: "0.1.0"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-ui-patch:
+    name: Build & Sign WebView2 UI Zip Bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build UI bundle
+        working-directory: windows-ui/app
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Package zip & generate manifest fragment
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          MIN_CORE: ${{ github.event.inputs.min_core_version }}
+          REPO: ${{ github.repository }}
+          OTA_PRIV_B64: ${{ secrets.OTA_ED25519_PRIVATE_KEY_B64 }}
+        run: |
+          VER="${INPUT_VERSION:-${GITHUB_REF_NAME#ui-v}}"
+          MIN="${MIN_CORE:-0.1.0}"
+          mkdir -p dist-patch
+          (cd windows-ui/app/dist && zip -r "../../../dist-patch/deadbolt-ui-${VER}.zip" .)
+          SHA=$(sha256sum "dist-patch/deadbolt-ui-${VER}.zip" | awk '{print $1}')
+          SIZE=$(stat -c%s "dist-patch/deadbolt-ui-${VER}.zip")
+          cat > dist-patch/manifest-unsigned.json <<EOF
+          {
+            "manifestVersion": 1,
+            "channel": "stable",
+            "publishedAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+            "releaseNotesUrl": "https://github.com/${REPO}/releases/tag/ui-v${VER}",
+            "artifacts": [
+              {
+                "kind": "windows_ui_patch",
+                "version": "${VER}",
+                "url": "https://github.com/${REPO}/releases/download/ui-v${VER}/deadbolt-ui-${VER}.zip",
+                "sha256": "${SHA}",
+                "sizeBytes": ${SIZE},
+                "minCoreVersion": "${MIN}",
+                "mandatory": false
+              }
+            ]
+          }
+          EOF
+          if [ -n "$OTA_PRIV_B64" ]; then
+            node --input-type=module -e "
+              import fs from 'node:fs';
+              import { signManifest } from './ota/verify-manifest.mjs';
+              const unsigned = JSON.parse(fs.readFileSync('dist-patch/manifest-unsigned.json', 'utf8'));
+              const priv = Buffer.from(process.env.OTA_PRIV_B64, 'base64').toString('utf8');
+              const signed = signManifest(unsigned, priv);
+              fs.writeFileSync('dist-patch/manifest.json', JSON.stringify(signed, null, 2));
+            "
+          else
+            echo "OTA_ED25519_PRIVATE_KEY_B64 not set; emitted manifest-unsigned.json only."
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-ui-patch
+          path: dist-patch/*
