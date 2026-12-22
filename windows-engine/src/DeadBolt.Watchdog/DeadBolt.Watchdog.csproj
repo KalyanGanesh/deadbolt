@@ -9,4 +9,7 @@
     <ProjectReference Include="..\DeadBolt.Contracts\DeadBolt.Contracts.csproj" />
     <ProjectReference Include="..\DeadBolt.Core\DeadBolt.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
+  </ItemGroup>
 </Project>

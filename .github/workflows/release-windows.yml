@@ -57,10 +57,14 @@ jobs:
             throw "windows-engine/DeadBolt.sln missing (implemented in Phase 1)."
           }
           dotnet publish windows-engine/src/DeadBolt.Service/DeadBolt.Service.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet publish windows-engine/src/DeadBolt.Watchdog/DeadBolt.Watchdog.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet publish windows-engine/src/DeadBolt.Cli/DeadBolt.Cli.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path windows-ui/host/DeadBolt.Panel.csproj) {
             dotnet publish windows-ui/host/DeadBolt.Panel.csproj -c Release -r win-x64 /p:PublishReadyToRun=true /p:Version=$ver
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
       - name: Build WiX v5 MSI
