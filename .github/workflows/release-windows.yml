@@ -69,6 +69,7 @@ jobs:
           $ver = if ("${{ github.event.inputs.version }}") { "${{ github.event.inputs.version }}" } else { "${{ github.ref_name }}" -replace '^win-v', '' }
           New-Item -ItemType Directory -Force -Path dist-release | Out-Null
           wix build windows-engine/src/DeadBolt.Installer/Package.wxs `
+            -b windows-engine/src/DeadBolt.Installer `
             -d Version=$ver `
             -ext WixToolset.UI.wixext `
             -o "dist-release/DeadBolt-$ver-x64.msi"
