@@ -24,7 +24,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
 
       - name: Decode signing keystore & build signed APK
         working-directory: android-app

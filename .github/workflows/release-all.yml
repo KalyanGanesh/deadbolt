@@ -119,7 +119,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
       - name: Build signed release APK
         working-directory: android-app
         env:
