@@ -27,8 +27,10 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install WiX Toolset v5
-        run: dotnet tool install --global wix --version 5.0.2
+      - name: Install WiX Toolset v5 & UI extension
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2
 
       - name: Generate branding assets
         working-directory: scripts/branding
@@ -70,6 +72,7 @@ jobs:
             -d Version=$ver `
             -ext WixToolset.UI.wixext `
             -o "dist-release/DeadBolt-$ver-x64.msi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Optional Authenticode sign (when WIN_CERT_PFX_B64 secret is set)
         shell: pwsh

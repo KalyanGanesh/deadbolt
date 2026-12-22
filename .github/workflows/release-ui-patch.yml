@@ -76,6 +76,7 @@ jobs:
               const signed = signManifest(unsigned, priv);
               fs.writeFileSync('dist-patch/manifest.json', JSON.stringify(signed, null, 2));
             "
+            node ota/verify-manifest.mjs dist-patch/manifest.json ota/public-keys/ota-release.pub.pem --artifact windows_ui_patch "dist-patch/deadbolt-ui-${VER}.zip"
           else
             echo "OTA_ED25519_PRIVATE_KEY_B64 not set; emitted manifest-unsigned.json only."
           fi
