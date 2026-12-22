@@ -3,6 +3,12 @@
   <?ifndef Version?>
   <?define Version = "0.1.0"?>
   <?endif?>
+  <?ifndef PanelDir?>
+  <?define PanelDir = "..\..\..\windows-ui\host\bin\Release\net10.0-windows\win-x64\publish"?>
+  <?endif?>
+  <?ifndef WwwRootDir?>
+  <?define WwwRootDir = "..\..\..\windows-ui\app\dist"?>
+  <?endif?>
 
   <Package Name="DeadBolt"
            Manufacturer="DeadBolt"
@@ -23,43 +29,75 @@
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="DeadBolt">
-        <Component Id="DeadBoltServiceComponent" Guid="7A6C1B20-90D2-4A42-9E11-111111111101">
-          <File Id="DeadBoltServiceExe"
-                Source="..\DeadBolt.Service\bin\Release\net10.0-windows\win-x64\publish\DeadBolt.Service.exe"
-                KeyPath="yes" />
-          <ServiceInstall Id="DeadBoltServiceInstall"
-                          Name="DeadBoltService"
-                          DisplayName="DeadBolt Security Engine"
-                          Description="Headless background security and remote-control engine for DeadBolt."
-                          Type="ownProcess"
-                          Start="auto"
-                          ErrorControl="normal" />
-          <ServiceControl Id="DeadBoltServiceControl"
-                          Name="DeadBoltService"
-                          Start="install"
-                          Stop="both"
-                          Remove="uninstall"
-                          Wait="yes" />
-        </Component>
-
-        <Component Id="DeadBoltWatchdogComponent" Guid="7A6C1B20-90D2-4A42-9E11-111111111102">
-          <File Id="DeadBoltWatchdogExe"
-                Source="..\DeadBolt.Watchdog\bin\Release\net10.0-windows\win-x64\publish\DeadBolt.Watchdog.exe"
-                KeyPath="yes" />
-        </Component>
-
-        <Component Id="DeadBoltCliComponent" Guid="7A6C1B20-90D2-4A42-9E11-111111111103">
-          <File Id="DeadBoltCliExe"
-                Source="..\DeadBolt.Cli\bin\Release\net10.0-windows\win-x64\publish\deadbolt.exe"
-                KeyPath="yes" />
-        </Component>
+        <Directory Id="PANELFOLDER" Name="Panel">
+          <Directory Id="WWWROOTFOLDER" Name="wwwroot" />
+        </Directory>
       </Directory>
     </StandardDirectory>
 
-    <Feature Id="MainFeature" Title="DeadBolt Core" Level="1">
-      <ComponentRef Id="DeadBoltServiceComponent" />
-      <ComponentRef Id="DeadBoltWatchdogComponent" />
-      <ComponentRef Id="DeadBoltCliComponent" />
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="DeadBolt" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="EngineComponents" Directory="INSTALLFOLDER">
+      <Component Id="DeadBoltServiceComponent" Guid="7A6C1B20-90D2-4A42-9E11-111111111101">
+        <File Id="DeadBoltServiceExe"
+              Source="..\DeadBolt.Service\bin\Release\net10.0-windows\win-x64\publish\DeadBolt.Service.exe"
+              KeyPath="yes" />
+        <ServiceInstall Id="DeadBoltServiceInstall"
+                        Name="DeadBoltService"
+                        DisplayName="DeadBolt Security Engine"
+                        Description="Headless background security and remote-control engine for DeadBolt."
+                        Type="ownProcess"
+                        Start="auto"
+                        ErrorControl="normal" />
+        <ServiceControl Id="DeadBoltServiceControl"
+                        Name="DeadBoltService"
+                        Start="install"
+                        Stop="both"
+                        Remove="uninstall"
+                        Wait="yes" />
+      </Component>
+
+      <Component Id="DeadBoltWatchdogComponent" Guid="7A6C1B20-90D2-4A42-9E11-111111111102">
+        <File Id="DeadBoltWatchdogExe"
+              Source="..\DeadBolt.Watchdog\bin\Release\net10.0-windows\win-x64\publish\DeadBolt.Watchdog.exe"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Id="DeadBoltCliComponent" Guid="7A6C1B20-90D2-4A42-9E11-111111111103">
+        <File Id="DeadBoltCliExe"
+              Source="..\DeadBolt.Cli\bin\Release\net10.0-windows\win-x64\publish\deadbolt.exe"
+              KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="PanelComponents" Directory="PANELFOLDER">
+      <Files Include="$(var.PanelDir)\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="WwwRootComponents" Directory="WWWROOTFOLDER">
+      <Files Include="$(var.WwwRootDir)\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="ShortcutComponents" Directory="ApplicationProgramsFolder">
+      <Component Id="StartMenuShortcut" Guid="7A6C1B20-90D2-4A42-9E11-111111111104">
+        <Shortcut Id="DeadBoltPanelShortcut"
+                  Name="DeadBolt Control Panel"
+                  Description="Open the DeadBolt Security &amp; Remote Control Panel"
+                  Target="[PANELFOLDER]DeadBolt.Panel.exe"
+                  WorkingDirectory="PANELFOLDER"
+                  Icon="DeadBoltIcon" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\DeadBolt" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="MainFeature" Title="DeadBolt Complete Suite" Level="1">
+      <ComponentGroupRef Id="EngineComponents" />
+      <ComponentGroupRef Id="PanelComponents" />
+      <ComponentGroupRef Id="WwwRootComponents" />
+      <ComponentGroupRef Id="ShortcutComponents" />
     </Feature>
   </Package>
 </Wix>

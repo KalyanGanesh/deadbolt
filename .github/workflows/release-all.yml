@@ -1,0 +1,230 @@
+name: Unified Release (MSI + APK + UI Hot-Patch)
+
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release semantic version (e.g. 0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  windows-msi:
+    name: Build Signed Windows MSI
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install WiX Toolset v5 & UI extension
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2
+      - name: Generate branding assets
+        working-directory: scripts/branding
+        run: |
+          npm install --no-audit --no-fund
+          npm run generate
+      - name: Build Windows UI bundle
+        working-directory: windows-ui/app
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+      - name: Publish Native AOT engine & WebView2 host
+        shell: pwsh
+        run: |
+          $ver = if ("${{ github.event.inputs.version }}") { "${{ github.event.inputs.version }}" } else { "${{ github.ref_name }}" -replace '^v', '' }
+          dotnet publish windows-engine/src/DeadBolt.Service/DeadBolt.Service.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish windows-engine/src/DeadBolt.Watchdog/DeadBolt.Watchdog.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish windows-engine/src/DeadBolt.Cli/DeadBolt.Cli.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish windows-ui/host/DeadBolt.Panel.csproj -c Release -r win-x64 /p:PublishReadyToRun=true /p:Version=$ver
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build WiX v5 MSI
+        shell: pwsh
+        run: |
+          $ver = if ("${{ github.event.inputs.version }}") { "${{ github.event.inputs.version }}" } else { "${{ github.ref_name }}" -replace '^v', '' }
+          $panelDir = (Resolve-Path "windows-ui/host/bin/Release/net10.0-windows/win-x64/publish").Path
+          $wwwDir = (Resolve-Path "windows-ui/app/dist").Path
+          New-Item -ItemType Directory -Force -Path dist-msi | Out-Null
+          wix build windows-engine/src/DeadBolt.Installer/Package.wxs `
+            -b windows-engine/src/DeadBolt.Installer `
+            -d Version=$ver `
+            -d PanelDir="$panelDir" `
+            -d WwwRootDir="$wwwDir" `
+            -ext WixToolset.UI.wixext `
+            -o "dist-msi/DeadBolt-$ver-x64.msi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Authenticode sign MSI
+        shell: pwsh
+        env:
+          WIN_CERT_PFX_B64: ${{ secrets.WIN_CERT_PFX_B64 }}
+          WIN_CERT_PASS: ${{ secrets.WIN_CERT_PASS }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WIN_CERT_PFX_B64)) { exit 0 }
+          $pfx = Join-Path $env:RUNNER_TEMP "deadbolt-sign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WIN_CERT_PFX_B64))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Sort-Object FullName -Descending | Select-Object -First 1
+          Get-ChildItem dist-msi/*.msi | ForEach-Object {
+            & $signtool.FullName sign /f $pfx /p $env:WIN_CERT_PASS /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Remove-Item $pfx -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rel-msi
+          path: dist-msi/*.msi
+
+  ui-patch:
+    name: Build UI Hot-Patch Zip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build & zip UI bundle
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          VER="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
+          cd windows-ui/app
+          npm install --no-audit --no-fund
+          npm run build
+          mkdir -p ../../dist-ui
+          (cd dist && zip -r "../../../dist-ui/deadbolt-ui-${VER}.zip" .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rel-ui
+          path: dist-ui/*.zip
+
+  android-apk:
+    name: Build Signed Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Build signed release APK
+        working-directory: android-app
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASS: ${{ secrets.ANDROID_STORE_PASS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          VER="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/deadbolt-release.jks"
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/deadbolt-release.jks"
+          fi
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          rm -f "$RUNNER_TEMP/deadbolt-release.jks"
+          mkdir -p ../dist-apk
+          cp app/build/outputs/apk/release/app-release.apk "../dist-apk/deadbolt-${VER}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rel-apk
+          path: dist-apk/*.apk
+
+  publish-release:
+    name: Sign Unified OTA Manifest & Publish GitHub Release
+    needs: [windows-msi, ui-patch, android-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS & sign unified manifest.json
+        id: meta
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REPO: ${{ github.repository }}
+          OTA_PRIV_B64: ${{ secrets.OTA_ED25519_PRIVATE_KEY_B64 }}
+        run: |
+          VER="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
+          TAG="v${VER}"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          (cd release-assets && sha256sum DeadBolt-${VER}-x64.msi deadbolt-ui-${VER}.zip deadbolt-${VER}.apk > SHA256SUMS.txt)
+          node --input-type=module -e "
+            import fs from 'node:fs';
+            import { sha256File, signManifest, verifyManifest } from './ota/verify-manifest.mjs';
+            const ver = '${VER}';
+            const repo = process.env.REPO;
+            const tag = '${TAG}';
+            const base = 'https://github.com/' + repo + '/releases/download/' + tag;
+            const unsigned = {
+              manifestVersion: 1,
+              channel: 'stable',
+              publishedAt: new Date().toISOString(),
+              releaseNotesUrl: 'https://github.com/' + repo + '/releases/tag/' + tag,
+              artifacts: [
+                {
+                  kind: 'windows_msi',
+                  version: ver,
+                  url: base + '/DeadBolt-' + ver + '-x64.msi',
+                  sha256: sha256File('release-assets/DeadBolt-' + ver + '-x64.msi'),
+                  sizeBytes: fs.statSync('release-assets/DeadBolt-' + ver + '-x64.msi').size,
+                  minCoreVersion: null,
+                  mandatory: false,
+                },
+                {
+                  kind: 'windows_ui_patch',
+                  version: ver,
+                  url: base + '/deadbolt-ui-' + ver + '.zip',
+                  sha256: sha256File('release-assets/deadbolt-ui-' + ver + '.zip'),
+                  sizeBytes: fs.statSync('release-assets/deadbolt-ui-' + ver + '.zip').size,
+                  minCoreVersion: ver,
+                  mandatory: false,
+                },
+                {
+                  kind: 'android_apk',
+                  version: ver,
+                  url: base + '/deadbolt-' + ver + '.apk',
+                  sha256: sha256File('release-assets/deadbolt-' + ver + '.apk'),
+                  sizeBytes: fs.statSync('release-assets/deadbolt-' + ver + '.apk').size,
+                  minCoreVersion: null,
+                  mandatory: false,
+                },
+              ],
+            };
+            const priv = Buffer.from(process.env.OTA_PRIV_B64, 'base64').toString('utf8');
+            const signed = signManifest(unsigned, priv);
+            const pub = fs.readFileSync('ota/public-keys/ota-release.pub.pem', 'utf8');
+            if (!verifyManifest(signed, pub)) throw new Error('Ed25519 manifest self-check failed!');
+            fs.writeFileSync('release-assets/manifest.json', JSON.stringify(signed, null, 2) + '\n');
+          "
+          ls -lh release-assets/
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: DeadBolt ${{ steps.meta.outputs.tag }}
+          files: release-assets/*
+          generate_release_notes: true
+          make_latest: "true"

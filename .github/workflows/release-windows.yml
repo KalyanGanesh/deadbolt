@@ -39,47 +39,41 @@ jobs:
           npm run generate
 
       - name: Build Windows UI bundle
-        shell: pwsh
+        working-directory: windows-ui/app
         run: |
-          if (Test-Path windows-ui/app/package.json) {
-            Push-Location windows-ui/app
-            npm install --no-audit --no-fund
-            npm run build
-            Pop-Location
-          }
+          npm install --no-audit --no-fund
+          npm run build
 
       - name: Publish Native AOT engine & WebView2 host
         shell: pwsh
         run: |
           $ver = if ("${{ github.event.inputs.version }}") { "${{ github.event.inputs.version }}" } else { "${{ github.ref_name }}" -replace '^win-v', '' }
-          Write-Host "Target Windows release version: $ver"
-          if (-not (Test-Path windows-engine/DeadBolt.sln)) {
-            throw "windows-engine/DeadBolt.sln missing (implemented in Phase 1)."
-          }
           dotnet publish windows-engine/src/DeadBolt.Service/DeadBolt.Service.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet publish windows-engine/src/DeadBolt.Watchdog/DeadBolt.Watchdog.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet publish windows-engine/src/DeadBolt.Cli/DeadBolt.Cli.csproj -c Release -r win-x64 /p:PublishAot=true /p:Version=$ver
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (Test-Path windows-ui/host/DeadBolt.Panel.csproj) {
-            dotnet publish windows-ui/host/DeadBolt.Panel.csproj -c Release -r win-x64 /p:PublishReadyToRun=true /p:Version=$ver
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          dotnet publish windows-ui/host/DeadBolt.Panel.csproj -c Release -r win-x64 /p:PublishReadyToRun=true /p:Version=$ver
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build WiX v5 MSI
+      - name: Build WiX v5 MSI (Engine + Control Panel + wwwroot)
         shell: pwsh
         run: |
           $ver = if ("${{ github.event.inputs.version }}") { "${{ github.event.inputs.version }}" } else { "${{ github.ref_name }}" -replace '^win-v', '' }
+          $panelDir = (Resolve-Path "windows-ui/host/bin/Release/net10.0-windows/win-x64/publish").Path
+          $wwwDir = (Resolve-Path "windows-ui/app/dist").Path
           New-Item -ItemType Directory -Force -Path dist-release | Out-Null
           wix build windows-engine/src/DeadBolt.Installer/Package.wxs `
             -b windows-engine/src/DeadBolt.Installer `
             -d Version=$ver `
+            -d PanelDir="$panelDir" `
+            -d WwwRootDir="$wwwDir" `
             -ext WixToolset.UI.wixext `
             -o "dist-release/DeadBolt-$ver-x64.msi"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Optional Authenticode sign (when WIN_CERT_PFX_B64 secret is set)
+      - name: Authenticode sign (when WIN_CERT_PFX_B64 secret is set)
         shell: pwsh
         env:
           WIN_CERT_PFX_B64: ${{ secrets.WIN_CERT_PFX_B64 }}
@@ -94,10 +88,11 @@ jobs:
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Sort-Object FullName -Descending | Select-Object -First 1
           Get-ChildItem dist-release/*.msi | ForEach-Object {
             & $signtool.FullName sign /f $pfx /p $env:WIN_CERT_PASS /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           Remove-Item $pfx -Force
 
-      - name: Upload MSI artifact & SHA-256 checksum
+      - name: Generate SHA256SUMS.txt
         shell: pwsh
         run: |
           Get-FileHash dist-release/*.msi -Algorithm SHA256 | ForEach-Object {
@@ -108,3 +103,10 @@ jobs:
         with:
           name: windows-msi
           path: dist-release/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-release/*
+          generate_release_notes: true
