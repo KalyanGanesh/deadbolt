@@ -20,6 +20,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 @Serializable
@@ -294,7 +295,7 @@ class SupabaseClient(private val context: Context) {
             val commandId = UUID.randomUUID().toString()
             val nonceBytes = ByteArray(18).also { SecureRandom().nextBytes(it) }
             val nonceHex = nonceBytes.joinToString("") { "%02x".format(it) }
-            val now = Instant.now()
+            val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
             val issuedAt = now.toString()
             val expiresAt = now.plusSeconds(120).toString()
 

@@ -78,11 +78,21 @@ public sealed class CommandVerifier
             e.SignerDeviceId,
             e.ModuleId,
             e.Action,
-            e.Payload.GetRawText(),
+            NormalizePayloadJson(e.Payload),
             e.Nonce,
-            e.IssuedAt,
-            e.ExpiresAt,
+            NormalizeIsoUtc(e.IssuedAt),
+            NormalizeIsoUtc(e.ExpiresAt),
             e.BiometricChallengeId ?? string.Empty);
+
+    private static string NormalizePayloadJson(JsonElement payload) =>
+        payload.ValueKind is JsonValueKind.Object or JsonValueKind.Array
+            ? OtaUpdateService.CanonicalizeJson(payload)
+            : payload.GetRawText();
+
+    private static string NormalizeIsoUtc(string timestamp) =>
+        DateTimeOffset.TryParse(timestamp, out var dto)
+            ? dto.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            : timestamp;
 
     private void PruneExpiredNonces(DateTimeOffset nowUtc)
     {

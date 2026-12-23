@@ -94,6 +94,19 @@ public sealed class DeadBoltCoreTests
         var first = verifier.Verify(signed, "pc-1", pub, now);
         Assert.True(first.Ok, first.Reason);
 
+        // Simulate Postgres timestamptz returning +00:00 instead of Z
+        var pgFormatted = signed with
+        {
+            CommandId = Guid.NewGuid().ToString("D"),
+            Nonce = "fedcba9876543210fedcba9876543210",
+            IssuedAt = now.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss+00:00"),
+            ExpiresAt = now.AddMinutes(1).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss+00:00"),
+        };
+        var pgCanonical = CommandVerifier.BuildCanonicalPayload(pgFormatted);
+        var pgSig = algo.Sign(key, Encoding.UTF8.GetBytes(
+            pgCanonical.Replace("+00:00", "Z"))); // signed with Z, verified with +00:00
+        Assert.True(verifier.Verify(pgFormatted with { Ed25519Signature = Convert.ToBase64String(pgSig) }, "pc-1", pub, now).Ok);
+
         var replay = verifier.Verify(signed, "pc-1", pub, now);
         Assert.False(replay.Ok);
         Assert.Contains("Replay", replay.Reason);
