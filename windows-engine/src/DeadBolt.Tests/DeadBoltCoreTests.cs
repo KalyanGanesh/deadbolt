@@ -189,4 +189,26 @@ public sealed class DeadBoltCoreTests
         using var goodUrl = JsonDocument.Parse("""{"url":"https://deadbolt.app"}""");
         Assert.True((await launch.ExecuteCommandAsync("open_url", goodUrl.RootElement, CancellationToken.None)).Ok);
     }
+
+    [Fact]
+    public async Task SupabaseRelay_BuildsWebSocketUriAndRoutesCommands()
+    {
+        var wsUri = SupabaseRelayClient.BuildRealtimeWebSocketUri("https://example.supabase.co/", "sb_publishable_test");
+        Assert.Equal("wss", wsUri.Scheme);
+        Assert.Equal("/realtime/v1/websocket", wsUri.AbsolutePath);
+        Assert.Contains("apikey=sb_publishable_test", wsUri.Query);
+        Assert.Contains("vsn=1.0.0", wsUri.Query);
+
+        using var relay = new SupabaseRelayClient(statePath: null);
+        Assert.False(string.IsNullOrWhiteSpace(relay.Ed25519PublicKeyBase64));
+        var rawPub = Convert.FromBase64String(relay.Ed25519PublicKeyBase64);
+        Assert.Equal(32, rawPub.Length);
+
+        var ctx = new TestContext();
+        var registry = new ModuleRegistry();
+        await registry.StartDefaultsAsync(ctx, CancellationToken.None);
+        var deferred = await registry.ExecuteCommandAsync("panic_mode", "trigger", default, CancellationToken.None);
+        Assert.False(deferred.Ok);
+        Assert.Contains("deferred", deferred.Message);
+    }
 }

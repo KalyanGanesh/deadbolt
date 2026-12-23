@@ -160,3 +160,111 @@ public sealed record PairingInfoDto(
     [property: JsonPropertyName("bleServiceUuid")] string BleServiceUuid,
     [property: JsonPropertyName("supabasePaired")] bool SupabasePaired,
     [property: JsonPropertyName("primaryAndroidDevice")] string? PrimaryAndroidDevice);
+
+// ── Supabase Auth & Realtime Relay DTOs (100% source-generated, AOT-safe) ──
+
+public sealed record SupabaseStatusDto(
+    [property: JsonPropertyName("configured")] bool Configured,
+    [property: JsonPropertyName("signedIn")] bool SignedIn,
+    [property: JsonPropertyName("realtimeConnected")] bool RealtimeConnected,
+    [property: JsonPropertyName("url")] string? Url,
+    [property: JsonPropertyName("userId")] string? UserId,
+    [property: JsonPropertyName("email")] string? Email,
+    [property: JsonPropertyName("deviceId")] string? DeviceId,
+    [property: JsonPropertyName("ed25519PublicKey")] string Ed25519PublicKey,
+    [property: JsonPropertyName("lastSyncAtUtc")] string? LastSyncAtUtc,
+    [property: JsonPropertyName("lastError")] string? LastError);
+
+public sealed record SupabaseSignInParams(
+    [property: JsonPropertyName("url")] string Url,
+    [property: JsonPropertyName("publishableKey")] string PublishableKey,
+    [property: JsonPropertyName("email")] string Email,
+    [property: JsonPropertyName("password")] string Password,
+    [property: JsonPropertyName("isSignUp")] bool IsSignUp = false);
+
+public sealed record SupabasePasswordGrantRequest(
+    [property: JsonPropertyName("email")] string Email,
+    [property: JsonPropertyName("password")] string Password);
+
+public sealed record SupabaseRefreshGrantRequest(
+    [property: JsonPropertyName("refresh_token")] string RefreshToken);
+
+public sealed record SupabaseAuthUser(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("email")] string? Email);
+
+public sealed record SupabaseAuthSession(
+    [property: JsonPropertyName("access_token")] string AccessToken,
+    [property: JsonPropertyName("refresh_token")] string RefreshToken,
+    [property: JsonPropertyName("expires_in")] int ExpiresIn,
+    [property: JsonPropertyName("token_type")] string? TokenType,
+    [property: JsonPropertyName("user")] SupabaseAuthUser? User);
+
+public sealed record SupabaseDeviceRow(
+    [property: JsonPropertyName("id")] string? Id,
+    [property: JsonPropertyName("user_id")] string UserId,
+    [property: JsonPropertyName("platform")] string Platform,
+    [property: JsonPropertyName("display_name")] string DisplayName,
+    [property: JsonPropertyName("ed25519_public_key")] string Ed25519PublicKey,
+    [property: JsonPropertyName("ecdh_public_key")] string EcdhPublicKey,
+    [property: JsonPropertyName("app_version")] string AppVersion,
+    [property: JsonPropertyName("ui_version")] string? UiVersion,
+    [property: JsonPropertyName("os_version")] string? OsVersion,
+    [property: JsonPropertyName("last_seen_at")] string? LastSeenAt);
+
+public sealed record SupabaseDeviceModuleRow(
+    [property: JsonPropertyName("user_id")] string UserId,
+    [property: JsonPropertyName("device_id")] string DeviceId,
+    [property: JsonPropertyName("module_id")] string ModuleId,
+    [property: JsonPropertyName("enabled")] bool Enabled,
+    [property: JsonPropertyName("config")] JsonElement? Config);
+
+public sealed record SupabaseCommandRow(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("user_id")] string UserId,
+    [property: JsonPropertyName("target_device_id")] string TargetDeviceId,
+    [property: JsonPropertyName("signer_device_id")] string SignerDeviceId,
+    [property: JsonPropertyName("module_id")] string ModuleId,
+    [property: JsonPropertyName("action")] string Action,
+    [property: JsonPropertyName("payload")] JsonElement Payload,
+    [property: JsonPropertyName("nonce")] string Nonce,
+    [property: JsonPropertyName("biometric_challenge_id")] string? BiometricChallengeId,
+    [property: JsonPropertyName("ed25519_signature")] string Ed25519Signature,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("issued_at")] string IssuedAt,
+    [property: JsonPropertyName("expires_at")] string ExpiresAt);
+
+public sealed record SupabaseCommandUpdate(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("result_payload")] JsonElement ResultPayload,
+    [property: JsonPropertyName("executed_at")] string ExecutedAt);
+
+public sealed record SupabaseAuditLogRow(
+    [property: JsonPropertyName("user_id")] string UserId,
+    [property: JsonPropertyName("device_id")] string DeviceId,
+    [property: JsonPropertyName("seq")] long Seq,
+    [property: JsonPropertyName("actor")] string Actor,
+    [property: JsonPropertyName("source")] string Source,
+    [property: JsonPropertyName("module_id")] string ModuleId,
+    [property: JsonPropertyName("action")] string Action,
+    [property: JsonPropertyName("result")] string Result,
+    [property: JsonPropertyName("details")] JsonElement Details,
+    [property: JsonPropertyName("prev_hash")] string PrevHash,
+    [property: JsonPropertyName("event_hash")] string EventHash,
+    [property: JsonPropertyName("occurred_at")] string OccurredAt);
+
+public sealed record SupabaseCommandResultPayload(
+    [property: JsonPropertyName("ok")] bool Ok,
+    [property: JsonPropertyName("message")] string Message,
+    [property: JsonPropertyName("data")] JsonElement? Data = null);
+
+public sealed record SupabasePersistedState(
+    [property: JsonPropertyName("url")] string? Url,
+    [property: JsonPropertyName("publishableKey")] string? PublishableKey,
+    [property: JsonPropertyName("userId")] string? UserId,
+    [property: JsonPropertyName("email")] string? Email,
+    [property: JsonPropertyName("deviceId")] string? DeviceId,
+    [property: JsonPropertyName("ed25519PrivateKeyProtectedB64")] string? Ed25519PrivateKeyProtectedB64,
+    [property: JsonPropertyName("ed25519PublicKeyB64")] string? Ed25519PublicKeyB64,
+    [property: JsonPropertyName("ecdhPublicKeyB64")] string? EcdhPublicKeyB64,
+    [property: JsonPropertyName("refreshTokenProtectedB64")] string? RefreshTokenProtectedB64);

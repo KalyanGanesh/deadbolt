@@ -17,6 +17,7 @@ import kotlin.random.Random
 class DeadBoltRepository(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
     private val prefs = context.getSharedPreferences("deadbolt_repo", Context.MODE_PRIVATE)
+    val supabase = SupabaseClient(context)
 
     fun loadModules(): List<ModuleUiState> {
         val raw = context.assets.open("module-manifest.json").bufferedReader().use { it.readText() }
@@ -115,13 +116,34 @@ class DeadBoltRepository(private val context: Context) {
     }
 
     suspend fun pingPc(): PingResult {
-        delay(220)
         val ts = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+        val paired = getPairedPc()
+        if (paired != null && supabase.getSessionInfo().signedIn) {
+            val remote = supabase.checkDeviceOnline(paired.deviceId)
+            if (remote.isSuccess) {
+                val (online, latencyMs) = remote.getOrThrow()
+                return PingResult(
+                    online = online,
+                    latencyMs = latencyMs.toInt(),
+                    watchdogState = if (online) "healthy" else "offline",
+                    timestampLabel = ts,
+                )
+            }
+        }
+        delay(220)
         return PingResult(
             online = true,
             latencyMs = Random.nextInt(18, 64),
-            watchdogState = "healthy",
+            watchdogState = "standby (local)",
             timestampLabel = ts,
         )
+    }
+
+    suspend fun syncModuleToggle(moduleId: String, enabled: Boolean) {
+        setModuleEnabled(moduleId, enabled)
+        val paired = getPairedPc() ?: return
+        if (supabase.getSessionInfo().signedIn) {
+            supabase.pushModuleToggle(paired.deviceId, moduleId, enabled)
+        }
     }
 }

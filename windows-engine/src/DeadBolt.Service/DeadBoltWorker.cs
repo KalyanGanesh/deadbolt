@@ -29,6 +29,7 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
     private PinAuthService _pinAuth = null!;
     private EmergencyExitCoordinator _emergency = null!;
     private ModuleRegistry _modules = null!;
+    private SupabaseRelayClient _supabase = null!;
     private ThemePrefsDto _themePrefs = new("frost", "sidebar", "comfortable", 1.0, "default", "phosphor");
     private readonly string _deviceId = Guid.NewGuid().ToString("D");
     private volatile bool _emergencyExitRequested;
@@ -42,6 +43,10 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
     {
         var evt = _audit.Append(actor, source, moduleId, action, result, details);
         _ = BroadcastEventAsync("audit_appended", JsonSerializer.SerializeToElement(evt, DeadBoltJsonContext.Default.AuditEventDto));
+        if (_supabase is { IsSignedIn: true })
+        {
+            _ = _supabase.PushAuditLogAsync(evt, CancellationToken.None);
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -60,6 +65,13 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
             .. CoreModuleFactory.CreatePhase3Modules(_emergency),
             .. ExtrasModuleFactory.CreatePhase4Modules(_emergency),
         ]);
+        _supabase = new SupabaseRelayClient(Path.Combine(_dataDir, "state", "supabase.json"));
+        _supabase.StatusChanged += status =>
+        {
+            _ = BroadcastEventAsync("supabase_status_changed", JsonSerializer.SerializeToElement(status, DeadBoltJsonContext.Default.SupabaseStatusDto));
+        };
+        _supabase.CommandReceived += HandleRemoteCommandAsync;
+        _supabase.ModuleToggleReceived += HandleRemoteModuleToggleAsync;
 
         await _modules.StartDefaultsAsync(this, stoppingToken).ConfigureAwait(false);
         LogAudit("system", "service", "service_core", "service_started", "ok");
@@ -68,10 +80,35 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
         var ipcTask = RunIpcAcceptLoopAsync(stoppingToken);
         var wdTask = RunWatchdogHeartbeatLoopAsync(stoppingToken);
         var telemetryTask = RunTelemetryLoopAsync(stoppingToken);
+        var supabaseTask = _supabase.RunRealtimeLoopAsync(stoppingToken);
 
-        await Task.WhenAll(ipcTask, wdTask, telemetryTask).ConfigureAwait(false);
+        await Task.WhenAll(ipcTask, wdTask, telemetryTask, supabaseTask).ConfigureAwait(false);
 
         LogAudit("system", "service", "service_core", "service_stopped", "ok");
+        _supabase.Dispose();
+    }
+
+    private async Task<SupabaseCommandResultPayload> HandleRemoteCommandAsync(SupabaseCommandRow cmd)
+    {
+        var res = await _modules.ExecuteCommandAsync(cmd.ModuleId, cmd.Action, cmd.Payload, CancellationToken.None).ConfigureAwait(false);
+        LogAudit(
+            cmd.SignerDeviceId,
+            "android",
+            cmd.ModuleId,
+            $"remote:{cmd.Action}",
+            res.Ok ? "ok" : "denied",
+            res.Data);
+        return new SupabaseCommandResultPayload(res.Ok, res.Message, res.Data);
+    }
+
+    private async Task HandleRemoteModuleToggleAsync(string moduleId, bool enabled)
+    {
+        var (ok, _, state) = await _modules.SetEnabledAsync(moduleId, enabled, this, CancellationToken.None).ConfigureAwait(false);
+        if (ok && state is not null)
+        {
+            var el = JsonSerializer.SerializeToElement(state, DeadBoltJsonContext.Default.ModuleStateDto);
+            await BroadcastEventAsync("module_state_changed", el).ConfigureAwait(false);
+        }
     }
 
     private async Task RunIpcAcceptLoopAsync(CancellationToken ct)
@@ -150,9 +187,9 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
                         "0.1.0",
                         "0.1.0",
                         Environment.MachineName,
-                        _deviceId,
+                        _supabase.DeviceId ?? _deviceId,
                         true,
-                        false,
+                        _supabase.IsSignedIn,
                         true,
                         locked,
                         active,
@@ -172,6 +209,10 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
                     if (!ok) return IpcResponse.Failure(req.Id, "rejected", msg);
                     var el = JsonSerializer.SerializeToElement(state!, DeadBoltJsonContext.Default.ModuleStateDto);
                     _ = BroadcastEventAsync("module_state_changed", el);
+                    if (_supabase.IsSignedIn)
+                    {
+                        _ = _supabase.PushModuleStateAsync(p.ModuleId, p.Enabled, CancellationToken.None);
+                    }
                     return IpcResponse.Success(req.Id, el);
                 }
                 case "get_audit_logs":
@@ -219,8 +260,32 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
                 }
                 case "get_pairing_info":
                 {
-                    var info = new PairingInfoDto(_deviceId, Environment.MachineName, "0000db01-0000-1000-8000-00805f9b34fb", false, null);
+                    var info = new PairingInfoDto(_supabase.DeviceId ?? _deviceId, Environment.MachineName, "0000db01-0000-1000-8000-00805f9b34fb", _supabase.IsSignedIn, null);
                     return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(info, DeadBoltJsonContext.Default.PairingInfoDto));
+                }
+                case "supabase_get_status":
+                    return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(_supabase.GetStatus(), DeadBoltJsonContext.Default.SupabaseStatusDto));
+                case "supabase_sign_in":
+                {
+                    var p = JsonSerializer.Deserialize(req.Params.GetRawText(), DeadBoltJsonContext.Default.SupabaseSignInParams);
+                    if (p is null) return IpcResponse.Failure(req.Id, "bad_params", "Invalid Supabase sign-in parameters.");
+                    var (ok, msg, supaStatus) = await _supabase.SignInAsync(p, ct).ConfigureAwait(false);
+                    if (!ok) return IpcResponse.Failure(req.Id, "auth_failed", msg);
+                    LogAudit(supaStatus.Email ?? "user", "windows_ui", "service_core", "supabase_signed_in", "ok");
+                    return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(supaStatus, DeadBoltJsonContext.Default.SupabaseStatusDto));
+                }
+                case "supabase_sign_out":
+                {
+                    _supabase.SignOut();
+                    LogAudit("local-user", "windows_ui", "service_core", "supabase_signed_out", "ok");
+                    return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(_supabase.GetStatus(), DeadBoltJsonContext.Default.SupabaseStatusDto));
+                }
+                case "supabase_sync_now":
+                {
+                    if (!_supabase.IsSignedIn) return IpcResponse.Failure(req.Id, "not_signed_in", "Sign in to Supabase first.");
+                    await _supabase.EnsureDeviceRegisteredAsync(ct).ConfigureAwait(false);
+                    await _supabase.PollPendingCommandsAsync(ct).ConfigureAwait(false);
+                    return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(_supabase.GetStatus(), DeadBoltJsonContext.Default.SupabaseStatusDto));
                 }
                 default:
                     return IpcResponse.Failure(req.Id, "unknown_method", $"Unknown IPC method '{req.Method}'.");

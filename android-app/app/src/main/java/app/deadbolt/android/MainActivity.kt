@@ -164,11 +164,12 @@ private fun DeadBoltAndroidApp(
                             modules = modules,
                             onToggleModule = { item, newEnabled ->
                                 val applyToggle = {
-                                    repo.setModuleEnabled(item.definition.id, newEnabled)
+                                    scope.launch { repo.syncModuleToggle(item.definition.id, newEnabled) }
                                     modules = modules.map {
                                         if (it.definition.id == item.definition.id) it.copy(enabled = newEnabled) else it
                                     }
-                                    actionMsg = "${item.definition.name}: ${if (newEnabled) "ON" else "OFF"}"
+                                    val suffix = if (repo.supabase.getSessionInfo().signedIn) " (synced)" else " (local)"
+                                    actionMsg = "${item.definition.name}: ${if (newEnabled) "ON" else "OFF"}$suffix"
                                 }
 
                                 if (item.definition.requiresBiometric && fingerprintAvailable) {

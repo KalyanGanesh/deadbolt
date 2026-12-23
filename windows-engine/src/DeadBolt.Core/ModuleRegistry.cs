@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DeadBolt.Contracts;
 using DeadBolt.PluginSdk;
 
@@ -103,6 +104,29 @@ public sealed class ModuleRegistry
 
         context.LogAudit("local-user", "windows_ui", moduleId, enabled ? "enable_module" : "disable_module", "ok");
         return (true, "ok", ToDto(module));
+    }
+
+    public async Task<ModuleCommandResult> ExecuteCommandAsync(
+        string moduleId, string action, JsonElement payload, CancellationToken ct)
+    {
+        IAppModule? module;
+        lock (_gate)
+        {
+            if (!_modules.TryGetValue(moduleId, out module))
+            {
+                var isDeferred = ReservedDeferredHooks.Definitions.Any(d => d.Id == moduleId);
+                return isDeferred
+                    ? new ModuleCommandResult(false, $"Module '{moduleId}' is deferred (reserved hook only).")
+                    : new ModuleCommandResult(false, $"Module '{moduleId}' not found.");
+            }
+        }
+
+        if (!module.IsEnabled && !module.Metadata.AlwaysActive)
+        {
+            return new ModuleCommandResult(false, $"Module '{moduleId}' is disabled.");
+        }
+
+        return await module.ExecuteCommandAsync(action, payload, ct).ConfigureAwait(false);
     }
 
     private static ModuleStateDto ToDto(IAppModule m)
