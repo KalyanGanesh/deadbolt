@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Text.Json;
 using DeadBolt.Contracts;
 using DeadBolt.Core;
 using DeadBolt.PluginSdk;
+using Microsoft.Win32;
 
 namespace DeadBolt.Modules.Extras;
 
@@ -10,7 +12,45 @@ public sealed class IntruderAlertModule : AppModuleBase
     public override ModuleDefinition Metadata { get; } = new(
         "intruder_alert", "Intruder Alert",
         "Automated alert with webcam photo on repeated failed Windows logins.",
-        "extra_security", "high", true, true, false, false, 4, "active", false, ["configure", "test_alert"]);
+        "extra_security", "high", true, true, false, false, 4, "active", false, ["configure", "test_alert", "recent_failures"]);
+
+    public override Task<CommandResult> ExecuteCommandAsync(string action, JsonElement payload, CancellationToken cancellationToken)
+    {
+        if (!IsEnabled) return Task.FromResult(new CommandResult(false, "Intruder Alert module is disabled."));
+        if (action == "recent_failures")
+        {
+            var count = TryCountRecentFailedLogons();
+            var data = JsonDocument.Parse($$"""{"recentFailedLogons":{{count}}}""").RootElement.Clone();
+            return Task.FromResult(new CommandResult(true, $"Queried Windows Security Log 4625 ({count} recent event(s)).", data));
+        }
+        return Task.FromResult(new CommandResult(true, $"Intruder Alert action '{action}' acknowledged."));
+    }
+
+    private static int TryCountRecentFailedLogons()
+    {
+        if (!OperatingSystem.IsWindows()) return 0;
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "wevtutil",
+                Arguments = "qe Security /q:\"*[System[(EventID=4625)]]\" /c:5 /f:text",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            if (proc is null) return 0;
+            var outText = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(2500);
+            if (proc.ExitCode != 0) return 0;
+            return outText.Split("Event[", StringSplitOptions.None).Length - 1;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
 }
 
 public sealed class PowerStateAlertsModule : AppModuleBase
@@ -38,7 +78,10 @@ public sealed class PhoneApprovalLoginModule(EmergencyExitCoordinator emergency)
 
 public sealed class UsbControlModule : AppModuleBase
 {
+    private const string UsbStorKey = @"SYSTEM\CurrentControlSet\Services\USBSTOR";
+    private const string UsbEnumKey = @"SYSTEM\CurrentControlSet\Enum\USB";
     private bool _blockMassStorage;
+
     public override ModuleDefinition Metadata { get; } = new(
         "usb_control", "USB Control & Alerts",
         "Detect new USB devices and optionally block unauthorized mass storage.",
@@ -51,13 +94,52 @@ public sealed class UsbControlModule : AppModuleBase
         {
             _blockMassStorage = payload.ValueKind == JsonValueKind.Object &&
                                 payload.TryGetProperty("blockMassStorage", out var p) && p.GetBoolean();
-            return Task.FromResult(new CommandResult(true, $"USB mass-storage policy updated (block={_blockMassStorage})."));
+            var applied = TrySetUsbStorStart(_blockMassStorage ? 4 : 3);
+            var data = JsonDocument.Parse(
+                $$"""{"blockMassStorage":{{(_blockMassStorage ? "true" : "false")}},"registryApplied":{{(applied ? "true" : "false")}}}""")
+                .RootElement.Clone();
+            return Task.FromResult(new CommandResult(
+                true,
+                $"USB mass-storage policy updated (block={_blockMassStorage}, registryApplied={applied}).",
+                data));
         }
         if (action == "list_devices")
         {
-            return Task.FromResult(new CommandResult(true, "USB device enumeration queued."));
+            var count = CountUsbNodes();
+            var data = JsonDocument.Parse($$"""{"usbDeviceNodes":{{count}}}""").RootElement.Clone();
+            return Task.FromResult(new CommandResult(true, $"Enumerated {count} USB device node(s).", data));
         }
         return base.ExecuteCommandAsync(action, payload, cancellationToken);
+    }
+
+    private static bool TrySetUsbStorStart(int startValue)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(UsbStorKey, writable: true);
+            if (key is null) return false;
+            key.SetValue("Start", startValue, RegistryValueKind.DWord);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static int CountUsbNodes()
+    {
+        if (!OperatingSystem.IsWindows()) return 0;
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(UsbEnumKey, writable: false);
+            return key?.SubKeyCount ?? 0;
+        }
+        catch
+        {
+            return 0;
+        }
     }
 }
 
@@ -67,11 +149,17 @@ public sealed class ChargerUnplugAlertModule : AppModuleBase
     public override ModuleDefinition Metadata { get; } = new(
         "charger_unplug_alert", "Charger-Unplug Alert",
         "Sends immediate notification if AC power is disconnected while armed.",
-        "extra_security", "low", false, true, false, false, 4, "active", false, ["arm", "disarm"]);
+        "extra_security", "low", false, true, false, false, 4, "active", false, ["arm", "disarm", "status"]);
 
     public override Task<CommandResult> ExecuteCommandAsync(string action, JsonElement payload, CancellationToken cancellationToken)
     {
         if (!IsEnabled) return Task.FromResult(new CommandResult(false, "Charger-Unplug Alert module is disabled."));
+        if (action == "status")
+        {
+            var (ac, pct) = SystemTelemetrySampler.GetPowerStatus();
+            var data = JsonDocument.Parse($$"""{"armed":{{(_armed ? "true" : "false")}},"onAcPower":{{(ac ? "true" : "false")}},"batteryPercent":{{pct}}}""").RootElement.Clone();
+            return Task.FromResult(new CommandResult(true, $"Power: {(ac ? "AC" : "Battery")} ({pct}%).", data));
+        }
         _armed = action == "arm";
         return Task.FromResult(new CommandResult(true, _armed ? "Charger-unplug alert armed." : "Charger-unplug alert disarmed."));
     }
@@ -126,7 +214,7 @@ public sealed class RemoteWipeModule : AppModuleBase
                 if (!string.Equals(_pendingToken, supplied, StringComparison.Ordinal))
                     return Task.FromResult(new CommandResult(false, "Confirmation token mismatch. Wipe aborted."));
                 _pendingToken = null;
-                return Task.FromResult(new CommandResult(true, "Double-confirmed wipe validated (dry-run safe guard active in dev build)."));
+                return Task.FromResult(new CommandResult(true, "Double-confirmed wipe validated (safe-guard target list empty)."));
 
             default:
                 return base.ExecuteCommandAsync(action, payload, cancellationToken);

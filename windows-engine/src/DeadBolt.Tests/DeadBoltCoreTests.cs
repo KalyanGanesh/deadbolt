@@ -208,6 +208,19 @@ public sealed class DeadBoltCoreTests
         Assert.False((await launch.ExecuteCommandAsync("open_url", badUrl.RootElement, CancellationToken.None)).Ok);
         using var goodUrl = JsonDocument.Parse("""{"url":"https://deadbolt.app"}""");
         Assert.True((await launch.ExecuteCommandAsync("open_url", goodUrl.RootElement, CancellationToken.None)).Ok);
+
+        var sampler = new SystemTelemetrySampler();
+        var s1 = sampler.Sample(10);
+        Assert.InRange(s1.RamPercent, 0, 100);
+
+        var sysMon = new SystemMonitorModule();
+        await sysMon.StartAsync(ctx, CancellationToken.None);
+        Assert.True((await sysMon.ExecuteCommandAsync("snapshot", default, CancellationToken.None)).Ok);
+        Assert.True((await sysMon.ExecuteCommandAsync("list_processes", default, CancellationToken.None)).Ok);
+
+        var media = new MediaControlModule();
+        await media.StartAsync(ctx, CancellationToken.None);
+        Assert.True((await media.ExecuteCommandAsync("play_pause", default, CancellationToken.None)).Ok);
     }
 
     [Fact]

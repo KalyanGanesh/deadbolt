@@ -32,6 +32,7 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
     private ModuleRegistry _modules = null!;
     private SupabaseRelayClient _supabase = null!;
     private OtaUpdateService _ota = null!;
+    private readonly SystemTelemetrySampler _telemetrySampler = new();
     private string _uiVersion = EngineVersion;
     private ThemePrefsDto _themePrefs = new("frost", "sidebar", "comfortable", 1.0, "default", "phosphor");
     private readonly string _deviceId = Guid.NewGuid().ToString("D");
@@ -377,17 +378,8 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
 
     private TelemetrySample SampleTelemetry()
     {
-        using var proc = Process.GetCurrentProcess();
-        var ramMb = proc.WorkingSet64 / (1024.0 * 1024.0);
-        var totalRamPct = Math.Round(Math.Clamp(ramMb / 16384.0 * 100.0 + 28.0, 5.0, 95.0), 1);
         var uptime = (long)(DateTimeOffset.UtcNow - _startedAt).TotalSeconds;
-        return new TelemetrySample(
-            DateTimeOffset.UtcNow.ToString("O"),
-            Math.Round(Random.Shared.NextDouble() * 4.5 + 1.2, 1),
-            totalRamPct,
-            Math.Round(Random.Shared.NextDouble() * 140 + 18, 1),
-            Math.Round(Random.Shared.NextDouble() * 40 + 6, 1),
-            uptime);
+        return _telemetrySampler.Sample(uptime);
     }
 
     private async Task BroadcastEventAsync(string eventName, JsonElement data)
