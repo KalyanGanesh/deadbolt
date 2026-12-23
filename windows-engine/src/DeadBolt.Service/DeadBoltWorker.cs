@@ -20,7 +20,7 @@ namespace DeadBolt.Service;
 /// </summary>
 public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundService, IModuleContext
 {
-    private const string EngineVersion = "0.2.0";
+    private const string EngineVersion = "0.3.0";
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly string _dataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
@@ -85,6 +85,8 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
         _supabase.ModuleToggleReceived += HandleRemoteModuleToggleAsync;
 
         await _modules.StartDefaultsAsync(this, stoppingToken).ConfigureAwait(false);
+        var (daclOk, daclReason) = ServiceDaclHelper.TryApplyTamperDacl(DeadBoltConstants.ServiceName);
+        LogAudit("system", "service", "tamper_protection", $"service_dacl:{daclReason}", daclOk ? "ok" : "warning");
         LogAudit("system", "service", "service_core", "service_started", "ok");
         logger.LogInformation("DeadBolt.Service started (pipe: {Pipe}).", DeadBoltConstants.IpcPipeName);
 

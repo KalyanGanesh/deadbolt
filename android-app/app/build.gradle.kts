@@ -28,8 +28,8 @@ android {
         applicationId = "app.deadbolt.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         buildConfigField(
             "String",
@@ -118,4 +118,7 @@ dependencies {
     // Serialization & Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Pure-Java Ed25519 for cross-API (API 26+) command signing & OTA manifest verification
+    implementation("net.i2p.crypto:eddsa:0.3.0")
 }

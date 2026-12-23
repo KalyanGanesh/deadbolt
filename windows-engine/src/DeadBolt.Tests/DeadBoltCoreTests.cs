@@ -184,6 +184,11 @@ public sealed class DeadBoltCoreTests
         await shot.StartAsync(ctx, CancellationToken.None);
         var shotRes = await shot.ExecuteCommandAsync("capture_screen", default, CancellationToken.None);
         Assert.True(shotRes.Ok);
+
+        var cam = new WebcamCaptureModule();
+        await cam.StartAsync(ctx, CancellationToken.None);
+        Assert.True((await cam.ExecuteCommandAsync("list_cameras", default, CancellationToken.None)).Ok);
+        Assert.True((await cam.ExecuteCommandAsync("capture_photo", default, CancellationToken.None)).Ok);
     }
 
     [Fact]

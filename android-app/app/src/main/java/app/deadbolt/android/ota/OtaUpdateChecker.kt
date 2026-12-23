@@ -4,9 +4,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.os.Build
-import android.util.Base64
 import app.deadbolt.android.BuildConfig
+import app.deadbolt.android.crypto.Ed25519Crypto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -20,10 +19,7 @@ import java.io.File
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.KeyFactory
 import java.security.MessageDigest
-import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
 
 @Serializable
 data class OtaArtifact(
@@ -158,25 +154,17 @@ object OtaUpdateChecker {
             }
         }
 
-    /** Returns Pair(accepted, cryptographicallyVerifiedEd25519). */
+    /** Cryptographically verifies Ed25519 manifest signature across all Android API levels (26+). */
     private fun verifyManifestSignature(rawJson: String): Pair<Boolean, Boolean> {
         val root = json.parseToJsonElement(rawJson) as? JsonObject ?: return false to false
         val sigEl = root["ed25519Signature"] as? JsonPrimitive ?: return false to false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            // JDK Ed25519 requires API 33+; HTTPS TLS + artifact SHA-256 still enforced.
-            return sigEl.content.isNotBlank() to false
-        }
-        return runCatching {
-            val canonical = canonicalize(root, excludeKey = "ed25519Signature")
-            val spkiBytes = Base64.decode(RELEASE_ED25519_SPKI_B64, Base64.DEFAULT)
-            val pubKey = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(spkiBytes))
-            val sigBytes = Base64.decode(sigEl.content, Base64.DEFAULT)
-            val verifier = Signature.getInstance("Ed25519")
-            verifier.initVerify(pubKey)
-            verifier.update(canonical.toByteArray(Charsets.UTF_8))
-            val ok = verifier.verify(sigBytes)
-            ok to ok
-        }.getOrDefault(false to false)
+        val canonical = canonicalize(root, excludeKey = "ed25519Signature")
+        val ok = Ed25519Crypto.verifyBase64(
+            spkiOrRawPublicKeyB64 = RELEASE_ED25519_SPKI_B64,
+            messageUtf8 = canonical.toByteArray(Charsets.UTF_8),
+            signatureB64 = sigEl.content,
+        )
+        return ok to ok
     }
 
     private fun canonicalize(el: JsonElement, excludeKey: String? = null): String = when (el) {

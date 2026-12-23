@@ -2,8 +2,8 @@ package app.deadbolt.android.data
 
 import android.content.Context
 import android.os.Build
-import android.util.Base64
 import app.deadbolt.android.BuildConfig
+import app.deadbolt.android.crypto.Ed25519Crypto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -17,9 +17,9 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.KeyPairGenerator
 import java.security.SecureRandom
 import java.time.Instant
+import java.util.UUID
 
 @Serializable
 data class SupabaseAuthUserDto(
@@ -50,6 +50,7 @@ data class SupabaseDeviceDto(
 
 @Serializable
 data class SupabaseCommandInsertDto(
+    val id: String,
     @SerialName("user_id") val userId: String,
     @SerialName("target_device_id") val targetDeviceId: String,
     @SerialName("signer_device_id") val signerDeviceId: String,
@@ -85,7 +86,7 @@ data class SupabaseSessionInfo(
  * Lightweight, zero-dependency Supabase Auth + PostgREST client for DeadBolt Android.
  * Uses pure HttpURLConnection + kotlinx.serialization to keep the release APK lean (~2.1 MB).
  */
-class SupabaseClient(context: Context) {
+class SupabaseClient(private val context: Context) {
     private val prefs = context.getSharedPreferences("deadbolt_supabase", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -257,23 +258,43 @@ class SupabaseClient(context: Context) {
         }
     }
 
+    /** Signs and dispatches a canonical v1 Ed25519 command matching Windows CommandVerifier.cs. */
     suspend fun enqueueSignedCommand(
         targetPcDeviceId: String,
         moduleId: String,
         action: String,
         payload: JsonObject = buildJsonObject {},
-        signatureBase64: String,
         biometricChallengeId: String? = null,
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            check(refreshSessionIfNeeded()) { "Not signed in to Supabase." }
+            check(refreshSessionIfNeeded()) { "Sign in to Supabase first." }
             val uid = userId ?: error("Missing user ID.")
             val signerId = deviceId ?: ensureDeviceRegistered().getOrThrow()
+            val commandId = UUID.randomUUID().toString()
             val nonceBytes = ByteArray(18).also { SecureRandom().nextBytes(it) }
             val nonceHex = nonceBytes.joinToString("") { "%02x".format(it) }
             val now = Instant.now()
+            val issuedAt = now.toString()
+            val expiresAt = now.plusSeconds(120).toString()
+
+            val canonical = listOf(
+                "1",
+                commandId,
+                targetPcDeviceId,
+                signerId,
+                moduleId,
+                action,
+                payload.toString(),
+                nonceHex,
+                issuedAt,
+                expiresAt,
+                biometricChallengeId.orEmpty(),
+            ).joinToString("|")
+
+            val signatureBase64 = Ed25519Crypto.signBase64(context, canonical.toByteArray(Charsets.UTF_8))
 
             val cmd = SupabaseCommandInsertDto(
+                id = commandId,
                 userId = uid,
                 targetDeviceId = targetPcDeviceId,
                 signerDeviceId = signerId,
@@ -283,8 +304,8 @@ class SupabaseClient(context: Context) {
                 nonce = nonceHex,
                 biometricChallengeId = biometricChallengeId,
                 ed25519Signature = signatureBase64,
-                issuedAt = now.toString(),
-                expiresAt = now.plusSeconds(120).toString(),
+                issuedAt = issuedAt,
+                expiresAt = expiresAt,
             )
             val (code, respBody) = executeHttp(
                 "POST",
@@ -294,6 +315,7 @@ class SupabaseClient(context: Context) {
                 prefer = "return=minimal",
             )
             if (code !in 200..299) error("Command relay failed ($code): ${respBody.take(160)}")
+            commandId
         }
     }
 
@@ -318,21 +340,8 @@ class SupabaseClient(context: Context) {
         (session.user?.email ?: fallbackEmail)?.let { email = it }
     }
 
-    private fun getOrCreateDevicePublicKeyB64(): String {
-        val existing = prefs.getString("device_pub_key_b64", null)
-        if (!existing.isNullOrBlank()) return existing
-
-        val rawBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val kpg = KeyPairGenerator.getInstance("Ed25519")
-            kpg.generateKeyPair().public.encoded
-        } else {
-            // Fallback placeholder bytes (>= 40 base64 chars to satisfy schema constraint on API 26-32).
-            ByteArray(32).also { SecureRandom().nextBytes(it) }
-        }
-        val b64 = Base64.encodeToString(rawBytes, Base64.NO_WRAP)
-        prefs.edit().putString("device_pub_key_b64", b64).apply()
-        return b64
-    }
+    private fun getOrCreateDevicePublicKeyB64(): String =
+        Ed25519Crypto.getDevicePublicKeyBase64(context)
 
     private fun executeHttp(
         method: String,

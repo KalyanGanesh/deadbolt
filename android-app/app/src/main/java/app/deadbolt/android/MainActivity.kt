@@ -160,7 +160,24 @@ private fun DeadBoltAndroidApp(
                                 }
                             },
                             onQuickAction = { action ->
-                                actionMsg = "Queued signed command: $action"
+                                val pc = pairedPc
+                                val parts = action.split(':', limit = 2)
+                                if (pc == null || parts.size != 2 || !repo.supabase.getSessionInfo().signedIn) {
+                                    actionMsg = "Queued local action: $action (sign in & pair PC for live Ed25519 relay)"
+                                } else {
+                                    scope.launch {
+                                        actionMsg = "Signing & sending ${parts[1]}…"
+                                        repo.supabase.enqueueSignedCommand(
+                                            targetPcDeviceId = pc.deviceId,
+                                            moduleId = parts[0],
+                                            action = parts[1],
+                                        ).onSuccess { cmdId ->
+                                            actionMsg = "Sent Ed25519 command ${parts[1]} (${cmdId.take(8)}…)"
+                                        }.onFailure { err ->
+                                            actionMsg = "Relay error: ${err.message}"
+                                        }
+                                    }
+                                }
                             },
                             onGoPair = { tab = TabRoute.Pairing },
                             onLockApp = { unlocked = false },
