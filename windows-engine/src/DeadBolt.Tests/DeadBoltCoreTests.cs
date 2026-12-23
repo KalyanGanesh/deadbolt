@@ -164,11 +164,26 @@ public sealed class DeadBoltCoreTests
 
         var alarm = new LoudAlarmModule(safeEmergency, audio);
         await alarm.StartAsync(ctx, CancellationToken.None);
-        var res = await alarm.ExecuteCommandAsync("start_alarm", default, CancellationToken.None);
+        using var silentPayload = JsonDocument.Parse("""{"durationSeconds":10,"silentTest":true}""");
+        var res = await alarm.ExecuteCommandAsync("start_alarm", silentPayload.RootElement, CancellationToken.None);
         Assert.True(res.Ok);
         Assert.False(audio.IsMuted);
         Assert.Equal(100, audio.VolumePercent);
         alarm.StopAlarm("test_done");
+
+        var lockMsg = new LockMessageModule();
+        await lockMsg.StartAsync(ctx, CancellationToken.None);
+        using var lockPayload = JsonDocument.Parse("""{"message":"Test banner","lockNow":false}""");
+        var lockRes = await lockMsg.ExecuteCommandAsync("show_message", lockPayload.RootElement, CancellationToken.None);
+        Assert.True(lockRes.Ok);
+        Assert.Equal("Test banner", lockMsg.ActiveMessage);
+        Assert.True((await lockMsg.ExecuteCommandAsync("clear_message", default, CancellationToken.None)).Ok);
+        Assert.Null(lockMsg.ActiveMessage);
+
+        var shot = new ScreenshotsModule();
+        await shot.StartAsync(ctx, CancellationToken.None);
+        var shotRes = await shot.ExecuteCommandAsync("capture_screen", default, CancellationToken.None);
+        Assert.True(shotRes.Ok);
     }
 
     [Fact]

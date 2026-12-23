@@ -42,4 +42,5 @@ namespace DeadBolt.Contracts;
 [JsonSerializable(typeof(SupabaseCommandResultPayload))]
 [JsonSerializable(typeof(SupabasePersistedState))]
 [JsonSerializable(typeof(Dictionary<string, bool>))]
+[JsonSerializable(typeof(string))]
 public sealed partial class DeadBoltJsonContext : JsonSerializerContext;

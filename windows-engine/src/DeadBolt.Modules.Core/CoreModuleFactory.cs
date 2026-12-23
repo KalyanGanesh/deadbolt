@@ -7,11 +7,29 @@ namespace DeadBolt.Modules.Core;
 
 public sealed class EmergencyExitModule(EmergencyExitCoordinator coordinator) : AppModuleBase
 {
+    private EmergencyHotkeyListener? _hotkeyListener;
+
+    public bool IsHotkeyRegistered => _hotkeyListener?.IsRegistered ?? false;
+
     public override ModuleDefinition Metadata { get; } = new(
         "emergency_exit", "Emergency Exit Safeguards",
         "Safety timers, emergency hotkey, BLE offline unlock, offline TOTP, recovery codes, growing-delay admin passphrase, and Safe Mode fallback.",
         "emergency", "critical", false, false, true, true, 3, "active", false,
         ["unlock_ble", "unlock_totp", "unlock_recovery", "trigger_safe_mode"]);
+
+    public override Task StartAsync(IModuleContext context, CancellationToken cancellationToken)
+    {
+        _hotkeyListener ??= new EmergencyHotkeyListener(coordinator);
+        _hotkeyListener.Start();
+        return base.StartAsync(context, cancellationToken);
+    }
+
+    public override Task StopAsync(CancellationToken cancellationToken)
+    {
+        _hotkeyListener?.Dispose();
+        _hotkeyListener = null;
+        return base.StopAsync(cancellationToken);
+    }
 
     public override Task<CommandResult> ExecuteCommandAsync(string action, JsonElement payload, CancellationToken cancellationToken)
     {
