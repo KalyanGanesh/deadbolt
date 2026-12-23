@@ -106,7 +106,7 @@ public sealed class ModuleRegistry
         return (true, "ok", ToDto(module));
     }
 
-    public async Task<ModuleCommandResult> ExecuteCommandAsync(
+    public async Task<CommandResult> ExecuteCommandAsync(
         string moduleId, string action, JsonElement payload, CancellationToken ct)
     {
         IAppModule? module;
@@ -116,14 +116,14 @@ public sealed class ModuleRegistry
             {
                 var isDeferred = ReservedDeferredHooks.Definitions.Any(d => d.Id == moduleId);
                 return isDeferred
-                    ? new ModuleCommandResult(false, $"Module '{moduleId}' is deferred (reserved hook only).")
-                    : new ModuleCommandResult(false, $"Module '{moduleId}' not found.");
+                    ? new CommandResult(false, $"Module '{moduleId}' is deferred (reserved hook only).")
+                    : new CommandResult(false, $"Module '{moduleId}' not found.");
             }
         }
 
         if (!module.IsEnabled && !module.Metadata.AlwaysActive)
         {
-            return new ModuleCommandResult(false, $"Module '{moduleId}' is disabled.");
+            return new CommandResult(false, $"Module '{moduleId}' is disabled.");
         }
 
         return await module.ExecuteCommandAsync(action, payload, ct).ConfigureAwait(false);
