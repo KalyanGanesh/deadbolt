@@ -1,7 +1,11 @@
 package app.deadbolt.android
 
+import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.util.Base64
 import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -87,6 +91,7 @@ private fun DeadBoltAndroidApp(
     var bleMsg by remember { mutableStateOf<String?>(null) }
     var pairMsg by remember { mutableStateOf<String?>(null) }
     var actionMsg by remember { mutableStateOf<String?>(null) }
+    var latestScreenshot by remember { mutableStateOf<ImageBitmap?>(null) }
     var sessionInfo by remember { mutableStateOf(repo.supabase.getSessionInfo()) }
     var cloudMsg by remember { mutableStateOf<String?>(null) }
     var otaOutcome by remember { mutableStateOf<OtaCheckOutcome?>(null) }
@@ -145,6 +150,8 @@ private fun DeadBoltAndroidApp(
                             lastPing = lastPing,
                             bleMessage = bleMsg,
                             lastActionMessage = actionMsg,
+                            latestScreenshot = latestScreenshot,
+                            onDismissScreenshot = { latestScreenshot = null },
                             onPingPc = {
                                 scope.launch { lastPing = repo.pingPc() }
                             },
@@ -179,11 +186,18 @@ private fun DeadBoltAndroidApp(
                                                 biometricChallengeId = bioId,
                                             ).onSuccess { cmdId ->
                                                 actionMsg = "Dispatched ${parts[1]} (${cmdId.take(8)}…); awaiting PC…"
-                                                repeat(4) {
-                                                    delay(1500)
+                                                repeat(8) {
+                                                    delay(1200)
                                                     val st = repo.supabase.fetchCommandStatus(cmdId).getOrNull()
-                                                    if (st != null && st.first != "pending") {
-                                                        actionMsg = "${st.first.uppercase()}: ${st.second ?: parts[1]}"
+                                                    if (st != null && st.status != "pending") {
+                                                        actionMsg = "${st.status.uppercase()}: ${st.message ?: parts[1]}"
+                                                        val b64 = st.imageBase64
+                                                        if (!b64.isNullOrBlank()) {
+                                                            runCatching {
+                                                                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                                                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                                                            }.getOrNull()?.let { latestScreenshot = it }
+                                                        }
                                                         return@launch
                                                     }
                                                 }

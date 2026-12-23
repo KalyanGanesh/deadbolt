@@ -1,5 +1,9 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using DeadBolt.Contracts;
 using DeadBolt.Core;
@@ -68,6 +72,7 @@ public sealed class TrayAppContext : ApplicationContext
         _trayIcon.DoubleClick += (_, _) => ShowWindow();
 
         _ = InitializeWebViewAsync();
+        _ = RunDesktopActionListenerAsync(_cts.Token);
         ShowWindow();
     }
 
@@ -184,6 +189,111 @@ public sealed class TrayAppContext : ApplicationContext
         }
         _window.Activate();
     }
+
+    private async Task RunDesktopActionListenerAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                using var pipe = new NamedPipeClientStream(".", DeadBoltConstants.IpcPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                await pipe.ConnectAsync(3000, ct).ConfigureAwait(false);
+                var subJson = """{"kind":"request","id":"host-sub","method":"subscribe_desktop_actions","params":{}}""";
+                await IpcFraming.WriteFrameAsync(pipe, subJson, ct).ConfigureAwait(false);
+
+                while (pipe.IsConnected && !ct.IsCancellationRequested)
+                {
+                    var raw = await IpcFraming.ReadFrameAsync(pipe, ct).ConfigureAwait(false);
+                    if (raw is null) break;
+
+                    using var doc = JsonDocument.Parse(raw);
+                    var root = doc.RootElement;
+                    if (!root.TryGetProperty("kind", out var k) || k.GetString() != "event") continue;
+                    if (!root.TryGetProperty("event", out var ev)) continue;
+                    var eventName = ev.GetString();
+
+                    if (eventName == "desktop_lock_now")
+                    {
+                        LockWorkStation();
+                    }
+                    else if (eventName == "desktop_capture_screen" &&
+                             root.TryGetProperty("data", out var data) &&
+                             data.TryGetProperty("requestId", out var reqIdProp))
+                    {
+                        var reqId = reqIdProp.GetString() ?? string.Empty;
+                        var result = CaptureDesktopJpegBase64();
+                        var resParams = new DesktopActionResultParams(reqId, result.Ok, result.Message, result.Data);
+                        var resReq = new IpcRequest(
+                            "request",
+                            Guid.NewGuid().ToString("D"),
+                            "desktop_action_result",
+                            JsonSerializer.SerializeToElement(resParams, DeadBoltJsonContext.Default.DesktopActionResultParams));
+                        await IpcFraming.WriteFrameAsync(
+                            pipe,
+                            JsonSerializer.Serialize(resReq, DeadBoltJsonContext.Default.IpcRequest),
+                            ct).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch
+            {
+                try { await Task.Delay(2500, ct).ConfigureAwait(false); } catch { break; }
+            }
+        }
+    }
+
+    private static (bool Ok, string Message, JsonElement? Data) CaptureDesktopJpegBase64()
+    {
+        try
+        {
+            var bounds = Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1280, 720);
+            using var raw = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb);
+            using (var g = Graphics.FromImage(raw))
+            {
+                g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+            }
+
+            var targetW = Math.Min(raw.Width, 1024);
+            var targetH = (int)Math.Round(raw.Height * (targetW / (double)raw.Width));
+            using var scaled = new Bitmap(targetW, targetH);
+            using (var g2 = Graphics.FromImage(scaled))
+            {
+                g2.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g2.DrawImage(raw, 0, 0, targetW, targetH);
+            }
+
+            var codec = ImageCodecInfo.GetImageEncoders().FirstOrDefault(c => c.FormatID == ImageFormat.Jpeg.Guid);
+            using var ms = new MemoryStream();
+            if (codec is not null)
+            {
+                using var ep = new EncoderParameters(1);
+                ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 60L);
+                scaled.Save(ms, codec, ep);
+            }
+            else
+            {
+                scaled.Save(ms, ImageFormat.Jpeg);
+            }
+
+            var bytes = ms.ToArray();
+            var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            var b64 = Convert.ToBase64String(bytes);
+            var json = $$"""{"width":{{targetW}},"height":{{targetH}},"format":"jpeg","byteLength":{{bytes.Length}},"sha256":"{{sha}}","captured":true,"dataBase64":"{{b64}}"}""";
+            return (true, $"Captured desktop screenshot ({targetW}x{targetH}, {bytes.Length / 1024} KB).", JsonDocument.Parse(json).RootElement.Clone());
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Desktop capture failed: {ex.Message}", null);
+        }
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool LockWorkStation();
 
     private static Icon LoadIcon(string path) =>
         File.Exists(path) ? new Icon(path) : SystemIcons.Shield;

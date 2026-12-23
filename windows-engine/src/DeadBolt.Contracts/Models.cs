@@ -338,3 +338,9 @@ public sealed record PersistedEmergencyState(
     [property: JsonPropertyName("passphraseSaltB64")] string PassphraseSaltB64,
     [property: JsonPropertyName("passphraseHashB64")] string PassphraseHashB64,
     [property: JsonPropertyName("recoveryCodeHashes")] string[] RecoveryCodeHashes);
+
+public sealed record DesktopActionResultParams(
+    [property: JsonPropertyName("requestId")] string RequestId,
+    [property: JsonPropertyName("ok")] bool Ok,
+    [property: JsonPropertyName("message")] string Message,
+    [property: JsonPropertyName("data")] JsonElement? Data = null);

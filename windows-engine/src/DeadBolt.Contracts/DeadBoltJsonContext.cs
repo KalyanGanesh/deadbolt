@@ -49,6 +49,7 @@ namespace DeadBolt.Contracts;
 [JsonSerializable(typeof(PairingQrPayloadDto))]
 [JsonSerializable(typeof(SupabasePairingSessionInsert))]
 [JsonSerializable(typeof(PersistedEmergencyState))]
+[JsonSerializable(typeof(DesktopActionResultParams))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Dictionary<string, bool>))]
 [JsonSerializable(typeof(string))]

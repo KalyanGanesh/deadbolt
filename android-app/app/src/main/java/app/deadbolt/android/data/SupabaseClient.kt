@@ -75,6 +75,12 @@ data class SupabaseDeviceModuleUpsertDto(
     @SerialName("updated_by_device_id") val updatedByDeviceId: String? = null,
 )
 
+data class CommandStatusResult(
+    val status: String,
+    val message: String?,
+    val imageBase64: String? = null,
+)
+
 data class SupabaseSessionInfo(
     val configured: Boolean,
     val signedIn: Boolean,
@@ -341,18 +347,20 @@ class SupabaseClient(private val context: Context) {
         }
     }
 
-    suspend fun fetchCommandStatus(commandId: String): Result<Pair<String, String?>> = withContext(Dispatchers.IO) {
+    suspend fun fetchCommandStatus(commandId: String): Result<CommandStatusResult> = withContext(Dispatchers.IO) {
         runCatching {
             check(refreshSessionIfNeeded()) { "Not signed in." }
             val endpoint = "$url/rest/v1/commands?id=eq.$commandId&select=status,result_payload"
             val (code, body) = executeHttp("GET", endpoint, body = null, bearer = accessToken)
             if (code !in 200..299) error("Query failed ($code)")
             val arr = json.parseToJsonElement(body) as? kotlinx.serialization.json.JsonArray
-            val obj = arr?.firstOrNull() as? JsonObject ?: return@runCatching ("pending" to null)
+            val obj = arr?.firstOrNull() as? JsonObject ?: return@runCatching CommandStatusResult("pending", null, null)
             val status = (obj["status"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "pending"
             val resObj = obj["result_payload"] as? JsonObject
             val msg = (resObj?.get("message") as? kotlinx.serialization.json.JsonPrimitive)?.content
-            status to msg
+            val dataObj = resObj?.get("data") as? JsonObject
+            val b64 = (dataObj?.get("dataBase64") as? kotlinx.serialization.json.JsonPrimitive)?.content
+            CommandStatusResult(status, msg, b64)
         }
     }
 

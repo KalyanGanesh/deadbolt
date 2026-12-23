@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text.Json;
@@ -20,7 +21,7 @@ namespace DeadBolt.Service;
 /// </summary>
 public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundService, IModuleContext
 {
-    private const string EngineVersion = "0.4.5";
+    private const string EngineVersion = "0.4.6";
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly string _dataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
@@ -40,6 +41,7 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
     private DateTimeOffset _lastWatchdogBeat = DateTimeOffset.MinValue;
     private readonly Lock _clientsLock = new();
     private readonly List<NamedPipeServerStream> _connectedClients = [];
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<DesktopActionResultParams>> _pendingDesktopActions = new(StringComparer.Ordinal);
 
     public bool IsEmergencyExitRequested => _emergencyExitRequested;
 
@@ -109,7 +111,30 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
 
     private async Task<SupabaseCommandResultPayload> HandleRemoteCommandAsync(SupabaseCommandRow cmd)
     {
+        // Route interactive desktop actions (LockWorkStation, GDI screenshot) through Session-1 DeadBolt.Panel when connected.
+        if (cmd.ModuleId == "screenshots" && cmd.Action == "capture_screen")
+        {
+            var deskRes = await TryInvokeDesktopActionAsync("desktop_capture_screen", TimeSpan.FromSeconds(7)).ConfigureAwait(false);
+            if (deskRes is { Ok: true })
+            {
+                LogAudit(cmd.SignerDeviceId, "android", cmd.ModuleId, $"remote:{cmd.Action}", "ok", deskRes.Data);
+                return new SupabaseCommandResultPayload(true, deskRes.Message, deskRes.Data);
+            }
+        }
+
         var res = await _modules.ExecuteCommandAsync(cmd.ModuleId, cmd.Action, cmd.Payload, CancellationToken.None).ConfigureAwait(false);
+
+        if (res.Ok && cmd.ModuleId == "lock_message" && cmd.Action == "show_message")
+        {
+            var lockNow = !(cmd.Payload.ValueKind == JsonValueKind.Object &&
+                            cmd.Payload.TryGetProperty("lockNow", out var ln) &&
+                            ln.ValueKind == JsonValueKind.False);
+            if (lockNow)
+            {
+                _ = BroadcastEventAsync("desktop_lock_now", JsonDocument.Parse("{}").RootElement.Clone());
+            }
+        }
+
         LogAudit(
             cmd.SignerDeviceId,
             "android",
@@ -118,6 +143,31 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
             res.Ok ? "ok" : "denied",
             res.Data);
         return new SupabaseCommandResultPayload(res.Ok, res.Message, res.Data);
+    }
+
+    private async Task<DesktopActionResultParams?> TryInvokeDesktopActionAsync(string eventName, TimeSpan timeout)
+    {
+        int count;
+        lock (_clientsLock) { count = _connectedClients.Count; }
+        if (count == 0) return null;
+
+        var requestId = Guid.NewGuid().ToString("D");
+        var tcs = new TaskCompletionSource<DesktopActionResultParams>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingDesktopActions[requestId] = tcs;
+        try
+        {
+            var payload = JsonDocument.Parse($$"""{"requestId":"{{requestId}}"}""").RootElement.Clone();
+            await BroadcastEventAsync(eventName, payload).ConfigureAwait(false);
+            return await tcs.Task.WaitAsync(timeout).ConfigureAwait(false);
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            _pendingDesktopActions.TryRemove(requestId, out _);
+        }
     }
 
     private async Task HandleRemoteModuleToggleAsync(string moduleId, bool enabled)
@@ -327,6 +377,17 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
                         LogAudit("local-user", "windows_ui", "ota_updater", $"ui_patched:{res.AppliedVersion}", "ok");
                     }
                     return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(res, DeadBoltJsonContext.Default.OtaApplyResultDto));
+                }
+                case "subscribe_desktop_actions":
+                    return IpcResponse.Success(req.Id);
+                case "desktop_action_result":
+                {
+                    var p = JsonSerializer.Deserialize(req.Params.GetRawText(), DeadBoltJsonContext.Default.DesktopActionResultParams);
+                    if (p is not null && _pendingDesktopActions.TryRemove(p.RequestId, out var tcs))
+                    {
+                        tcs.TrySetResult(p);
+                    }
+                    return IpcResponse.Success(req.Id);
                 }
                 default:
                     return IpcResponse.Failure(req.Id, "unknown_method", $"Unknown IPC method '{req.Method}'.");
