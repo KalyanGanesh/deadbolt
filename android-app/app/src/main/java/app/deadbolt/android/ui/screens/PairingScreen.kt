@@ -24,10 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -47,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -81,6 +84,7 @@ fun PairingScreen(
     onSupabaseSignOut: () -> Unit,
     onCheckOta: () -> Unit,
     onInstallOta: () -> Unit,
+    onChangeGuardPin: (currentPin: String, newPin: String) -> Boolean,
 ) {
     val context = LocalContext.current
     var cameraGranted by remember {
@@ -314,6 +318,62 @@ fun PairingScreen(
                         Text("Install v${otaOutcome.latestVersion}")
                     }
                 }
+            }
+        }
+
+        // Guard PIN Change Card
+        var currentPinInput by remember { mutableStateOf("") }
+        var newPinInput by remember { mutableStateOf("") }
+        var pinFeedback by remember { mutableStateOf<String?>(null) }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(DeadBoltColors.Surface)
+                .border(1.dp, DeadBoltColors.Border, RoundedCornerShape(18.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Key, contentDescription = null, tint = DeadBoltColors.Primary)
+                Text("Change 4-Digit Guard PIN", style = MaterialTheme.typography.titleMedium, color = DeadBoltColors.Foreground)
+            }
+            OutlinedTextField(
+                value = currentPinInput,
+                onValueChange = { currentPinInput = it.filter(Char::isDigit).take(4) },
+                label = { Text("Current PIN") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = newPinInput,
+                onValueChange = { newPinInput = it.filter(Char::isDigit).take(4) },
+                label = { Text("New 4-Digit PIN") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (pinFeedback != null) {
+                Text(pinFeedback!!, style = MaterialTheme.typography.bodySmall, color = DeadBoltColors.Primary)
+            }
+            OutlinedButton(
+                onClick = {
+                    val ok = onChangeGuardPin(currentPinInput, newPinInput)
+                    pinFeedback = if (ok) {
+                        currentPinInput = ""
+                        newPinInput = ""
+                        "Guard PIN updated (PBKDF2-SHA256)."
+                    } else {
+                        "Invalid current PIN or new PIN format."
+                    }
+                },
+                enabled = currentPinInput.length == 4 && newPinInput.length == 4,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Update Guard PIN", color = DeadBoltColors.Foreground)
             }
         }
     }

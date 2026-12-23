@@ -26,13 +26,25 @@ object Ed25519Crypto {
 
     private fun getOrCreateSeed(context: Context): ByteArray {
         val p = prefs(context)
-        val existing = p.getString("seed_b64", null)
-        if (!existing.isNullOrBlank()) {
-            val bytes = Base64.decode(existing, Base64.NO_WRAP)
-            if (bytes.size == 32) return bytes
+        val enc = p.getString("seed_enc_b64", null)
+        if (!enc.isNullOrBlank()) {
+            val dec = KeystoreCrypto.decryptFromBase64(enc)
+            if (dec != null && dec.size == 32) return dec
+        }
+        // Migrate legacy unencrypted seed if present
+        val legacy = p.getString("seed_b64", null)
+        if (!legacy.isNullOrBlank()) {
+            val bytes = Base64.decode(legacy, Base64.NO_WRAP)
+            if (bytes.size == 32) {
+                p.edit()
+                    .putString("seed_enc_b64", KeystoreCrypto.encryptToBase64(bytes))
+                    .remove("seed_b64")
+                    .apply()
+                return bytes
+            }
         }
         val seed = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        p.edit().putString("seed_b64", Base64.encodeToString(seed, Base64.NO_WRAP)).apply()
+        p.edit().putString("seed_enc_b64", KeystoreCrypto.encryptToBase64(seed)).apply()
         return seed
     }
 

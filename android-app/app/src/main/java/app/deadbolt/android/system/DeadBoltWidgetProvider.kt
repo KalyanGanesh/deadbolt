@@ -8,28 +8,55 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import app.deadbolt.android.R
+import app.deadbolt.android.data.DeadBoltRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
- * Home-screen Quick-Action Widget (Ping PC & Quick Lock).
+ * Home-screen Quick-Action Widget (live Ping PC & signed Lock PC over Supabase).
  * Note: Full Panic Mode remains reserved as a deferred hook.
  */
 class DeadBoltWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
+        val paired = DeadBoltRepository(context).getPairedPc()
+        val label = if (paired != null) "${paired.displayName} · Ready" else "Unpaired"
         for (id in appWidgetIds) {
-            updateWidget(context, manager, id, "PC Armed · Ready")
+            updateWidget(context, manager, id, label)
         }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
+        val action = intent.action
+        if (action != ACTION_QUICK_PING && action != ACTION_QUICK_LOCK) return
+
+        val pendingResult = goAsync()
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, DeadBoltWidgetProvider::class.java))
-        val status = when (intent.action) {
-            ACTION_QUICK_PING -> "Ping OK · 32ms"
-            ACTION_QUICK_LOCK -> "Lock command queued"
-            else -> return
+        ids.forEach { updateWidget(context, manager, it, if (action == ACTION_QUICK_PING) "Pinging…" else "Locking…") }
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val repo = DeadBoltRepository(context)
+                val pc = repo.getPairedPc()
+                val statusText = when {
+                    pc == null -> "Pair PC in app"
+                    action == ACTION_QUICK_PING -> {
+                        val ping = repo.pingPc()
+                        if (ping.online) "Online · ${ping.latencyMs}ms" else "PC Offline"
+                    }
+                    !repo.supabase.getSessionInfo().signedIn -> "Sign in to lock"
+                    else -> {
+                        val res = repo.supabase.enqueueSignedCommand(pc.deviceId, "lock_message", "show_message")
+                        if (res.isSuccess) "Lock sent" else "Relay error"
+                    }
+                }
+                ids.forEach { updateWidget(context, manager, it, statusText) }
+            } finally {
+                pendingResult.finish()
+            }
         }
-        ids.forEach { updateWidget(context, manager, it, status) }
     }
 
     private fun updateWidget(context: Context, manager: AppWidgetManager, id: Int, statusText: String) {

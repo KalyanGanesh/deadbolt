@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import app.deadbolt.android.BuildConfig
 import app.deadbolt.android.crypto.Ed25519Crypto
+import app.deadbolt.android.crypto.KeystoreCrypto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -103,8 +104,23 @@ class SupabaseClient(private val context: Context) {
         set(value) = prefs.edit().putString("access_token", value).apply()
 
     private var refreshToken: String?
-        get() = prefs.getString("refresh_token", null)
-        set(value) = prefs.edit().putString("refresh_token", value).apply()
+        get() {
+            val enc = prefs.getString("refresh_token_enc", null)
+            if (!enc.isNullOrBlank()) {
+                return KeystoreCrypto.decryptFromBase64(enc)?.toString(Charsets.UTF_8)
+            }
+            return prefs.getString("refresh_token", null)
+        }
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove("refresh_token_enc").remove("refresh_token").apply()
+            } else {
+                prefs.edit()
+                    .putString("refresh_token_enc", KeystoreCrypto.encryptToBase64(value.toByteArray(Charsets.UTF_8)))
+                    .remove("refresh_token")
+                    .apply()
+            }
+        }
 
     private var expiresAtEpochSec: Long
         get() = prefs.getLong("expires_at_epoch", 0L)
@@ -187,6 +203,7 @@ class SupabaseClient(private val context: Context) {
         prefs.edit()
             .remove("access_token")
             .remove("refresh_token")
+            .remove("refresh_token_enc")
             .remove("expires_at_epoch")
             .apply()
     }
@@ -316,6 +333,21 @@ class SupabaseClient(private val context: Context) {
             )
             if (code !in 200..299) error("Command relay failed ($code): ${respBody.take(160)}")
             commandId
+        }
+    }
+
+    suspend fun fetchCommandStatus(commandId: String): Result<Pair<String, String?>> = withContext(Dispatchers.IO) {
+        runCatching {
+            check(refreshSessionIfNeeded()) { "Not signed in." }
+            val endpoint = "$url/rest/v1/commands?id=eq.$commandId&select=status,result_payload"
+            val (code, body) = executeHttp("GET", endpoint, body = null, bearer = accessToken)
+            if (code !in 200..299) error("Query failed ($code)")
+            val arr = json.parseToJsonElement(body) as? kotlinx.serialization.json.JsonArray
+            val obj = arr?.firstOrNull() as? JsonObject ?: return@runCatching ("pending" to null)
+            val status = (obj["status"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "pending"
+            val resObj = obj["result_payload"] as? JsonObject
+            val msg = (resObj?.get("message") as? kotlinx.serialization.json.JsonPrimitive)?.content
+            status to msg
         }
     }
 

@@ -36,7 +36,9 @@ import app.deadbolt.android.ui.screens.ModulesScreen
 import app.deadbolt.android.ui.screens.PairingScreen
 import app.deadbolt.android.ui.theme.DeadBoltColors
 import app.deadbolt.android.ui.theme.DeadBoltTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 private val qrJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
@@ -167,17 +169,42 @@ private fun DeadBoltAndroidApp(
                                 if (pc == null || parts.size != 2 || !repo.supabase.getSessionInfo().signedIn) {
                                     actionMsg = "Queued local action: $action (sign in & pair PC for live Ed25519 relay)"
                                 } else {
-                                    scope.launch {
-                                        actionMsg = "Signing & sending ${parts[1]}…"
-                                        repo.supabase.enqueueSignedCommand(
-                                            targetPcDeviceId = pc.deviceId,
-                                            moduleId = parts[0],
-                                            action = parts[1],
-                                        ).onSuccess { cmdId ->
-                                            actionMsg = "Sent Ed25519 command ${parts[1]} (${cmdId.take(8)}…)"
-                                        }.onFailure { err ->
-                                            actionMsg = "Relay error: ${err.message}"
+                                    val sendCommand: (String?) -> Unit = { bioId ->
+                                        scope.launch {
+                                            actionMsg = "Signing & sending ${parts[1]}…"
+                                            repo.supabase.enqueueSignedCommand(
+                                                targetPcDeviceId = pc.deviceId,
+                                                moduleId = parts[0],
+                                                action = parts[1],
+                                                biometricChallengeId = bioId,
+                                            ).onSuccess { cmdId ->
+                                                actionMsg = "Dispatched ${parts[1]} (${cmdId.take(8)}…); awaiting PC…"
+                                                repeat(4) {
+                                                    delay(1500)
+                                                    val st = repo.supabase.fetchCommandStatus(cmdId).getOrNull()
+                                                    if (st != null && st.first != "pending") {
+                                                        actionMsg = "${st.first.uppercase()}: ${st.second ?: parts[1]}"
+                                                        return@launch
+                                                    }
+                                                }
+                                            }.onFailure { err ->
+                                                actionMsg = "Relay error: ${err.message}"
+                                            }
                                         }
+                                    }
+
+                                    if (parts[0] == "loud_alarm" && fingerprintAvailable) {
+                                        val challengeId = UUID.randomUUID().toString()
+                                        BiometricAuthManager.signChallenge(
+                                            activity = activity,
+                                            title = "Approve Loud Alarm",
+                                            subtitle = "Fingerprint required for high-impact remote action",
+                                            challenge = challengeId,
+                                            onSuccess = { sendCommand(challengeId) },
+                                            onFallbackOrError = { err -> actionMsg = "Cancelled: $err" },
+                                        )
+                                    } else {
+                                        sendCommand(null)
                                     }
                                 }
                             },
@@ -284,6 +311,9 @@ private fun DeadBoltAndroidApp(
                                         .onSuccess { otaMsg = it }
                                         .onFailure { otaMsg = it.message ?: "Update install failed." }
                                 }
+                            },
+                            onChangeGuardPin = { currentPin, newPin ->
+                                pinManager.changePin(currentPin, newPin)
                             },
                         )
                     }
