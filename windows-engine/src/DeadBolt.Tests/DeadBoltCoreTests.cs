@@ -226,4 +226,27 @@ public sealed class DeadBoltCoreTests
         Assert.False(deferred.Ok);
         Assert.Contains("deferred", deferred.Message);
     }
+
+    [Fact]
+    public void OtaUpdateService_VerifiesCanonicalEd25519ManifestAndRejectsTamper()
+    {
+        using var key = Key.Create(SignatureAlgorithm.Ed25519);
+        var rawPub = key.PublicKey.Export(KeyBlobFormat.RawPublicKey);
+
+        var unsignedJson = """{"releaseNotesUrl":"https://github.com/KalyanGanesh/deadbolt/releases/tag/v0.2.0","manifestVersion":1,"channel":"stable","publishedAt":"2026-12-23T00:00:00Z","artifacts":[]}""";
+        using var doc = JsonDocument.Parse(unsignedJson);
+        var canonical = OtaUpdateService.CanonicalizeJson(doc.RootElement);
+        Assert.StartsWith("""{"artifacts":[],"channel":"stable","manifestVersion":1,""", canonical);
+
+        var sig = SignatureAlgorithm.Ed25519.Sign(key, Encoding.UTF8.GetBytes(canonical));
+        var signedJson = $$"""{"manifestVersion":1,"channel":"stable","publishedAt":"2026-12-23T00:00:00Z","releaseNotesUrl":"https://github.com/KalyanGanesh/deadbolt/releases/tag/v0.2.0","artifacts":[],"ed25519Signature":"{{Convert.ToBase64String(sig)}}"}""";
+        Assert.True(OtaUpdateService.VerifyManifestJson(signedJson, rawPub));
+
+        var tamperedJson = signedJson.Replace("\"stable\"", "\"canary\"");
+        Assert.False(OtaUpdateService.VerifyManifestJson(tamperedJson, rawPub));
+
+        Assert.True(OtaUpdateService.IsNewerVersion("0.2.0", "0.1.0"));
+        Assert.False(OtaUpdateService.IsNewerVersion("0.2.0", "0.2.0"));
+        Assert.Equal(32, OtaUpdateService.ExtractRawEd25519PublicKey(OtaUpdateService.DefaultReleasePublicKeySpkiB64).Length);
+    }
 }

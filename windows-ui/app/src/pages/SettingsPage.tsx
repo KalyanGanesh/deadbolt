@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Check, KeyRound, PackageCheck, ShieldAlert } from 'lucide-react';
+import { Check, DownloadCloud, KeyRound, PackageCheck, RefreshCw, ShieldAlert } from 'lucide-react';
 import { DbBadge, DbButton, DbCard, DbMotionPanel } from '@/components/ui/primitives';
-import { changeSimPin } from '@/lib/ipcClient';
+import { callHostIpc, changeSimPin, isWebViewHost, type OtaCheckResult } from '@/lib/ipcClient';
 import type { ServiceStatus } from '@/lib/types';
 
 export function SettingsPage({
@@ -14,6 +14,60 @@ export function SettingsPage({
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [otaBusy, setOtaBusy] = useState(false);
+  const [otaResult, setOtaResult] = useState<OtaCheckResult | null>(null);
+  const [otaMsg, setOtaMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleCheckOta = async () => {
+    setOtaBusy(true);
+    setOtaMsg(null);
+    if (isWebViewHost()) {
+      const res = await callHostIpc<OtaCheckResult>('ota_check');
+      setOtaBusy(false);
+      if (res.ok && res.result) {
+        setOtaResult(res.result);
+        setOtaMsg({ ok: res.result.signatureValid, text: res.result.message });
+      } else {
+        setOtaMsg({ ok: false, text: res.error || 'OTA check failed.' });
+      }
+      return;
+    }
+    try {
+      const resp = await fetch('https://github.com/KalyanGanesh/deadbolt/releases/latest/download/manifest.json');
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const m = await resp.json();
+      const uiVer = m.artifacts?.find((a: { kind: string }) => a.kind === 'windows_ui_patch')?.version ?? null;
+      const msiVer = m.artifacts?.find((a: { kind: string }) => a.kind === 'windows_msi')?.version ?? null;
+      setOtaResult({
+        checked: true,
+        signatureValid: Boolean(m.ed25519Signature),
+        currentCoreVersion: status.engineVersion,
+        currentUiVersion: status.uiVersion,
+        latestUiVersion: uiVer,
+        latestMsiVersion: msiVer,
+        uiUpdateAvailable: Boolean(uiVer && uiVer !== status.uiVersion),
+        msiUpdateAvailable: Boolean(msiVer && msiVer !== status.engineVersion),
+        releaseNotesUrl: m.releaseNotesUrl ?? null,
+        message: `Latest release manifest fetched (UI: ${uiVer ?? '—'}, MSI: ${msiVer ?? '—'}). Run inside DeadBolt Panel for full Ed25519 atomic swap.`,
+      });
+      setOtaMsg({ ok: true, text: `Fetched manifest (UI: ${uiVer ?? '—'}, MSI: ${msiVer ?? '—'}).` });
+    } catch (err) {
+      setOtaMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not fetch release manifest.' });
+    } finally {
+      setOtaBusy(false);
+    }
+  };
+
+  const handleApplyUiPatch = async () => {
+    setOtaBusy(true);
+    const res = await callHostIpc<{ ok: boolean; message: string }>('ota_apply_ui_patch');
+    setOtaBusy(false);
+    if (res.ok && res.result) {
+      setOtaMsg({ ok: res.result.ok, text: res.result.message });
+    } else {
+      setOtaMsg({ ok: false, text: res.error || 'Could not apply UI patch.' });
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,6 +165,23 @@ export function SettingsPage({
               <DbBadge tone="ok">Enforced</DbBadge>
             </div>
           </div>
+
+          <div className="flex flex-wrap gap-2 pt-2">
+            <DbButton type="button" variant="primary" onClick={handleCheckOta} disabled={otaBusy}>
+              <RefreshCw className="h-3.5 w-3.5" /> {otaBusy ? 'Checking…' : 'Check for Updates'}
+            </DbButton>
+            {otaResult?.uiUpdateAvailable && isWebViewHost() && (
+              <DbButton type="button" variant="ghost" onClick={handleApplyUiPatch} disabled={otaBusy}>
+                <DownloadCloud className="h-3.5 w-3.5" /> Apply UI Patch v{otaResult.latestUiVersion}
+              </DbButton>
+            )}
+          </div>
+          {otaMsg && (
+            <div className="flex items-center gap-1.5 text-xs" style={{ color: otaMsg.ok ? 'var(--db-ok)' : 'var(--db-warn)' }}>
+              {otaMsg.ok ? <Check className="h-3.5 w-3.5 shrink-0" /> : <ShieldAlert className="h-3.5 w-3.5 shrink-0" />}
+              <span>{otaMsg.text}</span>
+            </div>
+          )}
         </DbCard>
       </div>
     </DbMotionPanel>

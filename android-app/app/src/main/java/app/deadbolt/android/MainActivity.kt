@@ -28,6 +28,8 @@ import app.deadbolt.android.auth.GuardPinManager
 import app.deadbolt.android.ble.BleUnlockManager
 import app.deadbolt.android.data.DeadBoltRepository
 import app.deadbolt.android.data.PingResult
+import app.deadbolt.android.ota.OtaCheckOutcome
+import app.deadbolt.android.ota.OtaUpdateChecker
 import app.deadbolt.android.ui.screens.DashboardScreen
 import app.deadbolt.android.ui.screens.GuardPinScreen
 import app.deadbolt.android.ui.screens.ModulesScreen
@@ -81,6 +83,10 @@ private fun DeadBoltAndroidApp(
     var bleMsg by remember { mutableStateOf<String?>(null) }
     var pairMsg by remember { mutableStateOf<String?>(null) }
     var actionMsg by remember { mutableStateOf<String?>(null) }
+    var sessionInfo by remember { mutableStateOf(repo.supabase.getSessionInfo()) }
+    var cloudMsg by remember { mutableStateOf<String?>(null) }
+    var otaOutcome by remember { mutableStateOf<OtaCheckOutcome?>(null) }
+    var otaMsg by remember { mutableStateOf<String?>(null) }
 
     Crossfade(targetState = unlocked, label = "lockCrossfade") { isUnlocked ->
         if (!isUnlocked) {
@@ -190,6 +196,10 @@ private fun DeadBoltAndroidApp(
                         TabRoute.Pairing -> PairingScreen(
                             pairedPc = pairedPc,
                             statusMessage = pairMsg,
+                            sessionInfo = sessionInfo,
+                            cloudMessage = cloudMsg,
+                            otaOutcome = otaOutcome,
+                            otaMessage = otaMsg,
                             onQrDecoded = { raw ->
                                 repo.savePairingFromQr(raw)
                                     .onSuccess {
@@ -208,6 +218,44 @@ private fun DeadBoltAndroidApp(
                                 repo.clearPairing()
                                 pairedPc = null
                                 pairMsg = "Device unpaired."
+                            },
+                            onSupabaseSignIn = { url, email, password, isSignUp ->
+                                scope.launch {
+                                    cloudMsg = if (isSignUp) "Creating account…" else "Signing in…"
+                                    if (url.isNotBlank() && sessionInfo.url != url) {
+                                        repo.supabase.configure(url, app.deadbolt.android.BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                                    }
+                                    repo.supabase.signIn(email, password, isSignUp)
+                                        .onSuccess {
+                                            sessionInfo = it
+                                            cloudMsg = if (isSignUp) "Account created and device registered." else "Signed in to Supabase relay."
+                                        }
+                                        .onFailure { err ->
+                                            cloudMsg = err.message ?: "Sign-in failed."
+                                        }
+                                }
+                            },
+                            onSupabaseSignOut = {
+                                repo.supabase.signOut()
+                                sessionInfo = repo.supabase.getSessionInfo()
+                                cloudMsg = "Signed out."
+                            },
+                            onCheckOta = {
+                                scope.launch {
+                                    otaMsg = "Checking signed release manifest…"
+                                    val outcome = OtaUpdateChecker.checkForUpdates()
+                                    otaOutcome = outcome
+                                    otaMsg = outcome.message
+                                }
+                            },
+                            onInstallOta = {
+                                val art = otaOutcome?.apkArtifact ?: return@PairingScreen
+                                scope.launch {
+                                    otaMsg = "Downloading & verifying v${art.version}…"
+                                    OtaUpdateChecker.downloadAndInstallApk(activity, art)
+                                        .onSuccess { otaMsg = it }
+                                        .onFailure { otaMsg = it.message ?: "Update install failed." }
+                                }
                             },
                         )
                     }

@@ -20,6 +20,7 @@ namespace DeadBolt.Service;
 /// </summary>
 public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundService, IModuleContext
 {
+    private const string EngineVersion = "0.2.0";
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly string _dataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
@@ -30,6 +31,8 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
     private EmergencyExitCoordinator _emergency = null!;
     private ModuleRegistry _modules = null!;
     private SupabaseRelayClient _supabase = null!;
+    private OtaUpdateService _ota = null!;
+    private string _uiVersion = EngineVersion;
     private ThemePrefsDto _themePrefs = new("frost", "sidebar", "comfortable", 1.0, "default", "phosphor");
     private readonly string _deviceId = Guid.NewGuid().ToString("D");
     private volatile bool _emergencyExitRequested;
@@ -65,6 +68,14 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
             .. CoreModuleFactory.CreatePhase3Modules(_emergency),
             .. ExtrasModuleFactory.CreatePhase4Modules(_emergency),
         ]);
+        var uiActiveDir = Path.Combine(_dataDir, "ui-active");
+        var uiVerFile = Path.Combine(uiActiveDir, ".version");
+        if (File.Exists(uiVerFile))
+        {
+            var savedUiVer = File.ReadAllText(uiVerFile).Trim();
+            if (!string.IsNullOrEmpty(savedUiVer)) _uiVersion = savedUiVer;
+        }
+        _ota = new OtaUpdateService(uiActiveDir);
         _supabase = new SupabaseRelayClient(Path.Combine(_dataDir, "state", "supabase.json"));
         _supabase.StatusChanged += status =>
         {
@@ -86,6 +97,7 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
 
         LogAudit("system", "service", "service_core", "service_stopped", "ok");
         _supabase.Dispose();
+        _ota.Dispose();
     }
 
     private async Task<SupabaseCommandResultPayload> HandleRemoteCommandAsync(SupabaseCommandRow cmd)
@@ -184,8 +196,8 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
                         "running",
                         wdHealthy ? "healthy" : "standby",
                         true,
-                        "0.1.0",
-                        "0.1.0",
+                        EngineVersion,
+                        _uiVersion,
                         Environment.MachineName,
                         _supabase.DeviceId ?? _deviceId,
                         true,
@@ -286,6 +298,21 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
                     await _supabase.EnsureDeviceRegisteredAsync(ct).ConfigureAwait(false);
                     await _supabase.PollPendingCommandsAsync(ct).ConfigureAwait(false);
                     return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(_supabase.GetStatus(), DeadBoltJsonContext.Default.SupabaseStatusDto));
+                }
+                case "ota_check":
+                {
+                    var check = await _ota.CheckForUpdatesAsync(EngineVersion, _uiVersion, ct).ConfigureAwait(false);
+                    return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(check, DeadBoltJsonContext.Default.OtaCheckResultDto));
+                }
+                case "ota_apply_ui_patch":
+                {
+                    var res = await _ota.ApplyUiHotPatchAsync(EngineVersion, _uiVersion, ct).ConfigureAwait(false);
+                    if (res.Ok && !string.IsNullOrEmpty(res.AppliedVersion))
+                    {
+                        _uiVersion = res.AppliedVersion;
+                        LogAudit("local-user", "windows_ui", "ota_updater", $"ui_patched:{res.AppliedVersion}", "ok");
+                    }
+                    return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(res, DeadBoltJsonContext.Default.OtaApplyResultDto));
                 }
                 default:
                     return IpcResponse.Failure(req.Id, "unknown_method", $"Unknown IPC method '{req.Method}'.");

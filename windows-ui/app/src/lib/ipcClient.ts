@@ -137,8 +137,8 @@ export function createInitialStatus(activeModules: number, uptimeSeconds: number
     serviceState: 'running',
     watchdogState: 'healthy',
     tamperProtection: true,
-    engineVersion: '0.1.0',
-    uiVersion: '0.1.0',
+    engineVersion: '0.2.0',
+    uiVersion: '0.2.0',
     deviceName: 'WORKSTATION-PC',
     deviceId: 'd8f12c9a-3b4e-4c11-9a20-deadb0170001',
     ipcConnected: true,
@@ -186,4 +186,53 @@ export function changeSimPin(currentPin: string, newPin: string): { ok: boolean;
   if (!check.valid) return { ok: false, error: check.retryAfterSeconds > 0 ? `Locked. Wait ${check.retryAfterSeconds}s.` : 'Current PIN is incorrect.' };
   localStorage.setItem(PIN_STORAGE_KEY, newPin);
   return { ok: true };
+}
+
+export interface SupabaseStatus {
+  configured: boolean;
+  signedIn: boolean;
+  realtimeConnected: boolean;
+  url?: string | null;
+  userId?: string | null;
+  email?: string | null;
+  deviceId?: string | null;
+  ed25519PublicKey?: string;
+  lastSyncAtUtc?: string | null;
+  lastError?: string | null;
+}
+
+export interface OtaCheckResult {
+  checked: boolean;
+  signatureValid: boolean;
+  currentCoreVersion: string;
+  currentUiVersion: string;
+  latestUiVersion?: string | null;
+  latestMsiVersion?: string | null;
+  uiUpdateAvailable: boolean;
+  msiUpdateAvailable: boolean;
+  releaseNotesUrl?: string | null;
+  message: string;
+}
+
+export async function callHostIpc<T>(method: string, params: Record<string, unknown> = {}): Promise<{ ok: boolean; result?: T; error?: string }> {
+  if (!isWebViewHost()) {
+    return { ok: false, error: 'IPC host not attached (browser preview mode).' };
+  }
+  const id = crypto.randomUUID();
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => {
+      window.chrome?.webview?.postMessage && resolve({ ok: false, error: `IPC timeout (${method})` });
+    }, 15_000);
+
+    const handler = (e: { data: unknown }) => {
+      const msg = typeof e.data === 'string' ? (() => { try { return JSON.parse(e.data); } catch { return null; } })() : e.data;
+      if (msg && typeof msg === 'object' && 'kind' in msg && msg.kind === 'response' && 'id' in msg && msg.id === id) {
+        window.clearTimeout(timer);
+        if (msg.ok) resolve({ ok: true, result: msg.result as T });
+        else resolve({ ok: false, error: msg.error?.message || 'IPC call rejected.' });
+      }
+    };
+    window.chrome!.webview!.addEventListener('message', handler);
+    window.chrome!.webview!.postMessage({ kind: 'request', id, method, params });
+  });
 }

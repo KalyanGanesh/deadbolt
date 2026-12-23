@@ -268,3 +268,42 @@ public sealed record SupabasePersistedState(
     [property: JsonPropertyName("ed25519PublicKeyB64")] string? Ed25519PublicKeyB64,
     [property: JsonPropertyName("ecdhPublicKeyB64")] string? EcdhPublicKeyB64,
     [property: JsonPropertyName("refreshTokenProtectedB64")] string? RefreshTokenProtectedB64);
+
+// ── OTA Manifest & Hot-Patch DTOs ──
+
+public sealed record OtaArtifactDto(
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("version")] string Version,
+    [property: JsonPropertyName("url")] string Url,
+    [property: JsonPropertyName("sha256")] string Sha256,
+    [property: JsonPropertyName("sizeBytes")] long SizeBytes,
+    [property: JsonPropertyName("minCoreVersion")] string? MinCoreVersion,
+    [property: JsonPropertyName("mandatory")] bool Mandatory);
+
+public sealed record OtaManifestDto(
+    [property: JsonPropertyName("manifestVersion")] int ManifestVersion,
+    [property: JsonPropertyName("channel")] string Channel,
+    [property: JsonPropertyName("publishedAt")] string PublishedAt,
+    [property: JsonPropertyName("releaseNotesUrl")] string ReleaseNotesUrl,
+    [property: JsonPropertyName("artifacts")] OtaArtifactDto[] Artifacts,
+    [property: JsonPropertyName("ed25519Signature")] string? Ed25519Signature);
+
+public sealed record OtaCheckResultDto(
+    [property: JsonPropertyName("checked")] bool Checked,
+    [property: JsonPropertyName("signatureValid")] bool SignatureValid,
+    [property: JsonPropertyName("currentCoreVersion")] string CurrentCoreVersion,
+    [property: JsonPropertyName("currentUiVersion")] string CurrentUiVersion,
+    [property: JsonPropertyName("latestUiVersion")] string? LatestUiVersion,
+    [property: JsonPropertyName("latestMsiVersion")] string? LatestMsiVersion,
+    [property: JsonPropertyName("uiUpdateAvailable")] bool UiUpdateAvailable,
+    [property: JsonPropertyName("msiUpdateAvailable")] bool MsiUpdateAvailable,
+    [property: JsonPropertyName("releaseNotesUrl")] string? ReleaseNotesUrl,
+    [property: JsonPropertyName("uiArtifact")] OtaArtifactDto? UiArtifact,
+    [property: JsonPropertyName("msiArtifact")] OtaArtifactDto? MsiArtifact,
+    [property: JsonPropertyName("message")] string Message);
+
+public sealed record OtaApplyResultDto(
+    [property: JsonPropertyName("ok")] bool Ok,
+    [property: JsonPropertyName("appliedVersion")] string? AppliedVersion,
+    [property: JsonPropertyName("activeDir")] string? ActiveDir,
+    [property: JsonPropertyName("message")] string Message);
