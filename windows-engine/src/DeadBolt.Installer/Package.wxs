@@ -44,6 +44,8 @@
         <File Id="DeadBoltServiceExe"
               Source="..\DeadBolt.Service\bin\Release\net10.0-windows\win-x64\publish\DeadBolt.Service.exe"
               KeyPath="yes" />
+        <File Id="DeadBoltLibsodiumDll"
+              Source="..\DeadBolt.Service\bin\Release\net10.0-windows\win-x64\publish\libsodium.dll" />
         <ServiceInstall Id="DeadBoltServiceInstall"
                         Name="DeadBoltService"
                         DisplayName="DeadBolt Security Engine"

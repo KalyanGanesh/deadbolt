@@ -20,7 +20,7 @@ namespace DeadBolt.Service;
 /// </summary>
 public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundService, IModuleContext
 {
-    private const string EngineVersion = "0.4.0";
+    private const string EngineVersion = "0.4.1";
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly string _dataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
@@ -55,6 +55,9 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Yield immediately so Windows SCM receives SERVICE_RUNNING without blocking MSI StartServices.
+        await Task.Yield();
+
         Directory.CreateDirectory(_dataDir);
         _audit = new AuditLogStore(Path.Combine(_dataDir, "logs", "audit.jsonl"));
         _pinAuth = new PinAuthService(Path.Combine(_dataDir, "state", "pin.dpapi"), initialDevPin: "1234");
