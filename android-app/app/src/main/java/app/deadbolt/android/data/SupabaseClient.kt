@@ -89,7 +89,11 @@ data class SupabaseSessionInfo(
  */
 class SupabaseClient(private val context: Context) {
     private val prefs = context.getSharedPreferences("deadbolt_supabase", Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
 
     private var url: String
         get() = (prefs.getString("url", null) ?: BuildConfig.SUPABASE_URL).trim().trimEnd('/')
