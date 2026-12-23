@@ -70,6 +70,15 @@ jobs:
         run: |
           if (Test-Path windows-engine/DeadBolt.sln) {
             dotnet test windows-engine/DeadBolt.sln -c Release --nologo
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            dotnet build windows-engine/src/DeadBolt.Service/DeadBolt.Service.csproj -c Release -r win-x64 --nologo
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            dotnet build windows-engine/src/DeadBolt.Watchdog/DeadBolt.Watchdog.csproj -c Release -r win-x64 --nologo
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            dotnet build windows-engine/src/DeadBolt.Cli/DeadBolt.Cli.csproj -c Release -r win-x64 --nologo
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            dotnet build windows-ui/host/DeadBolt.Panel.csproj -c Release -r win-x64 --nologo
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } else {
             Write-Host "windows-engine/DeadBolt.sln not yet scaffolded (Phase 1)."
           }

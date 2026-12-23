@@ -319,6 +319,26 @@ class SupabaseClient(private val context: Context) {
         }
     }
 
+    suspend fun claimPairingSession(sessionId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            check(refreshSessionIfNeeded()) { "Not signed in to Supabase." }
+            val androidId = deviceId ?: ensureDeviceRegistered().getOrThrow()
+            val body = buildJsonObject {
+                put("claimed_by_android_id", androidId)
+                put("status", "claimed")
+                put("claimed_at", Instant.now().toString())
+            }.toString()
+            val (code, respBody) = executeHttp(
+                "PATCH",
+                "$url/rest/v1/pairing_sessions?id=eq.$sessionId&status=eq.pending",
+                body,
+                bearer = accessToken,
+                prefer = "return=minimal",
+            )
+            if (code !in 200..299) error("Could not claim pairing session ($code): ${respBody.take(140)}")
+        }
+    }
+
     suspend fun checkDeviceOnline(targetPcDeviceId: String): Result<Pair<Boolean, Long>> = withContext(Dispatchers.IO) {
         runCatching {
             check(refreshSessionIfNeeded()) { "Not signed in to Supabase." }

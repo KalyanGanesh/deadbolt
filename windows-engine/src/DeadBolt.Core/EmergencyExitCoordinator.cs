@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using DeadBolt.Contracts;
 
 namespace DeadBolt.Core;
 
@@ -17,8 +19,9 @@ public sealed partial class EmergencyExitCoordinator
 {
     private const int Pbkdf2Iterations = 210_000;
     private readonly Lock _gate = new();
-    private readonly byte[] _totpSecret;
-    private readonly byte[] _bleSharedSecret;
+    private readonly string? _statePath;
+    private byte[] _totpSecret;
+    private byte[] _bleSharedSecret;
     private readonly HashSet<string> _recoveryCodeHashes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CancellationTokenSource> _safetyTimers = new(StringComparer.Ordinal);
     private byte[] _passphraseSalt = RandomNumberGenerator.GetBytes(16);
@@ -39,12 +42,20 @@ public sealed partial class EmergencyExitCoordinator
         byte[]? totpSecret = null,
         byte[]? bleSharedSecret = null,
         string initialAdminPassphrase = "change-me-admin",
-        bool? forceSafeMode = null)
+        bool? forceSafeMode = null,
+        string? statePath = null)
     {
+        _statePath = statePath;
         _totpSecret = totpSecret ?? RandomNumberGenerator.GetBytes(20);
         _bleSharedSecret = bleSharedSecret ?? RandomNumberGenerator.GetBytes(32);
         _passphraseHash = Derive(initialAdminPassphrase, _passphraseSalt);
         IsSafeMode = forceSafeMode ?? DetectWindowsSafeMode();
+
+        if (!TryLoadState() && _statePath is not null)
+        {
+            GenerateRecoveryCodes(10);
+            PersistState();
+        }
     }
 
     public event Action<string>? EmergencyTriggered;
@@ -135,6 +146,7 @@ public sealed partial class EmergencyExitCoordinator
                 codes[i] = formatted;
                 _recoveryCodeHashes.Add(HashCode(formatted));
             }
+            PersistState();
         }
         return codes;
     }
@@ -146,6 +158,7 @@ public sealed partial class EmergencyExitCoordinator
         lock (_gate)
         {
             if (!_recoveryCodeHashes.Remove(hash)) return false;
+            PersistState();
         }
         TriggerEmergencyExit("recovery_code");
         return true;
@@ -240,6 +253,59 @@ public sealed partial class EmergencyExitCoordinator
             return (false, delay);
         }
     }
+
+    private bool TryLoadState()
+    {
+        if (_statePath is null || !File.Exists(_statePath)) return false;
+        try
+        {
+            var raw = File.ReadAllText(_statePath);
+            var saved = JsonSerializer.Deserialize(raw, DeadBoltJsonContext.Default.PersistedEmergencyState);
+            if (saved is null) return false;
+            _totpSecret = Unprotect(Convert.FromBase64String(saved.TotpSecretProtectedB64));
+            _bleSharedSecret = Unprotect(Convert.FromBase64String(saved.BleSecretProtectedB64));
+            _passphraseSalt = Convert.FromBase64String(saved.PassphraseSaltB64);
+            _passphraseHash = Convert.FromBase64String(saved.PassphraseHashB64);
+            lock (_gate)
+            {
+                _recoveryCodeHashes.Clear();
+                foreach (var h in saved.RecoveryCodeHashes) _recoveryCodeHashes.Add(h);
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void PersistState()
+    {
+        if (_statePath is null) return;
+        try
+        {
+            var dir = Path.GetDirectoryName(_statePath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            var dto = new PersistedEmergencyState(
+                TotpSecretProtectedB64: Convert.ToBase64String(Protect(_totpSecret)),
+                BleSecretProtectedB64: Convert.ToBase64String(Protect(_bleSharedSecret)),
+                PassphraseSaltB64: Convert.ToBase64String(_passphraseSalt),
+                PassphraseHashB64: Convert.ToBase64String(_passphraseHash),
+                RecoveryCodeHashes: [.. _recoveryCodeHashes]);
+            File.WriteAllText(_statePath, JsonSerializer.Serialize(dto, DeadBoltJsonContext.Default.PersistedEmergencyState));
+        }
+        catch { }
+    }
+
+    private static byte[] Protect(byte[] data) =>
+        OperatingSystem.IsWindows()
+            ? ProtectedData.Protect(data, optionalEntropy: null, DataProtectionScope.LocalMachine)
+            : data;
+
+    private static byte[] Unprotect(byte[] data) =>
+        OperatingSystem.IsWindows()
+            ? ProtectedData.Unprotect(data, optionalEntropy: null, DataProtectionScope.LocalMachine)
+            : data;
 
     private static string HashCode(string code) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"db-rec|{code}")));

@@ -1,8 +1,23 @@
 import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { Bluetooth, Check, Cloud, KeyRound, LogOut, QrCode, RefreshCw, ShieldAlert, ShieldCheck, Smartphone } from 'lucide-react';
 import { DbBadge, DbButton, DbCard, DbMotionPanel } from '@/components/ui/primitives';
 import { callHostIpc, isWebViewHost, type SupabaseStatus } from '@/lib/ipcClient';
 import type { ServiceStatus } from '@/lib/types';
+
+interface PairingQrPayload {
+  version: number;
+  sessionId: string;
+  pcDeviceId: string;
+  pcDisplayName: string;
+  pcEd25519PublicKey: string;
+  pcEcdhPublicKey: string;
+  bleMac: string | null;
+  bleServiceUuid: string;
+  nonce: string;
+  issuedAt: string;
+  expiresAt: string;
+}
 
 export function PairingPage({ status }: { status: ServiceStatus }) {
   const [url, setUrl] = useState('https://ozzxbjpfjyukuxjmevsl.supabase.co');
@@ -13,6 +28,9 @@ export function PairingPage({ status }: { status: ServiceStatus }) {
   const [busy, setBusy] = useState(false);
   const [supaStatus, setSupaStatus] = useState<SupabaseStatus | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [qrPayload, setQrPayload] = useState<PairingQrPayload | null>(null);
+  const [qrBusy, setQrBusy] = useState(false);
 
   useEffect(() => {
     if (!isWebViewHost()) return;
@@ -24,6 +42,50 @@ export function PairingPage({ status }: { status: ServiceStatus }) {
       }
     });
   }, []);
+
+  const handleGenerateQr = async () => {
+    setQrBusy(true);
+    let payload: PairingQrPayload | null = null;
+    if (isWebViewHost()) {
+      const res = await callHostIpc<PairingQrPayload>('create_pairing_qr');
+      if (res.ok && res.result) {
+        payload = res.result;
+      } else {
+        setFeedback({ ok: false, text: res.error || 'Could not generate pairing QR.' });
+        setQrBusy(false);
+        return;
+      }
+    } else {
+      const now = new Date();
+      const exp = new Date(now.getTime() + 3 * 60_000);
+      payload = {
+        version: 1,
+        sessionId: crypto.randomUUID(),
+        pcDeviceId: status.deviceId,
+        pcDisplayName: status.deviceName,
+        pcEd25519PublicKey: 'PREVIEW_ED25519_PUBLIC_KEY_BASE64_PLACEHOLDER=',
+        pcEcdhPublicKey: 'PREVIEW_ECDH_PUBLIC_KEY_BASE64_PLACEHOLDER====',
+        bleMac: null,
+        bleServiceUuid: '0000db01-0000-1000-8000-00805f9b34fb',
+        nonce: Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, '0')).join(''),
+        issuedAt: now.toISOString(),
+        expiresAt: exp.toISOString(),
+      };
+    }
+    try {
+      const dataUrl = await QRCode.toDataURL(JSON.stringify(payload), {
+        width: 220,
+        margin: 2,
+        color: { dark: '#0B1220', light: '#FFFFFF' },
+      });
+      setQrPayload(payload);
+      setQrDataUrl(dataUrl);
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : 'QR render failed.' });
+    } finally {
+      setQrBusy(false);
+    }
+  };
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,14 +240,27 @@ export function PairingPage({ status }: { status: ServiceStatus }) {
           )}
         </DbCard>
 
-        <DbCard className="flex flex-col items-center justify-center text-center">
-          <div className="mb-3 flex h-40 w-40 items-center justify-center border-2 border-dashed border-[var(--db-border-strong)] bg-[var(--db-surface-muted)] rounded-[var(--db-radius-sm)]">
-            <QrCode className="h-20 w-20 text-[var(--db-accent)] opacity-85" />
-          </div>
-          <DbBadge tone="accent">Short-Lived Pairing QR (v1)</DbBadge>
-          <p className="mt-2 max-w-xs text-xs text-[var(--db-fg-muted)]">
+        <DbCard className="flex flex-col items-center justify-center text-center space-y-3">
+          {qrDataUrl ? (
+            <img
+              src={qrDataUrl}
+              alt="DeadBolt Pairing QR Code"
+              className="h-44 w-44 rounded-[var(--db-radius-sm)] border border-[var(--db-border-strong)] bg-white p-1"
+            />
+          ) : (
+            <div className="flex h-44 w-44 items-center justify-center border-2 border-dashed border-[var(--db-border-strong)] bg-[var(--db-surface-muted)] rounded-[var(--db-radius-sm)]">
+              <QrCode className="h-20 w-20 text-[var(--db-accent)] opacity-85" />
+            </div>
+          )}
+          <DbBadge tone={qrPayload ? 'ok' : 'accent'}>
+            {qrPayload ? `Session ${qrPayload.sessionId.slice(0, 8)}… (3m TTL)` : 'Short-Lived Pairing QR (v1)'}
+          </DbBadge>
+          <p className="max-w-xs text-xs text-[var(--db-fg-muted)]">
             Encodes <code>pcDeviceId</code>, Ed25519 + ECDH public keys, BLE service UUID, nonce, and 3-minute TTL matching <code>contracts/pairing-qr.schema.json</code>.
           </p>
+          <DbButton type="button" variant="primary" onClick={handleGenerateQr} disabled={qrBusy}>
+            <QrCode className="h-3.5 w-3.5" /> {qrBusy ? 'Generating…' : qrDataUrl ? 'Refresh QR Code' : 'Generate Live Pairing QR'}
+          </DbButton>
         </DbCard>
       </div>
 

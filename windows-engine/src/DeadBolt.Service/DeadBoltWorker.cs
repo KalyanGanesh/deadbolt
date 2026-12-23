@@ -57,8 +57,7 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
         Directory.CreateDirectory(_dataDir);
         _audit = new AuditLogStore(Path.Combine(_dataDir, "logs", "audit.jsonl"));
         _pinAuth = new PinAuthService(Path.Combine(_dataDir, "state", "pin.dpapi"), initialDevPin: "1234");
-        _emergency = new EmergencyExitCoordinator();
-        _emergency.GenerateRecoveryCodes(10);
+        _emergency = new EmergencyExitCoordinator(statePath: Path.Combine(_dataDir, "state", "emergency.json"));
         _emergency.EmergencyTriggered += reason =>
         {
             _emergencyExitRequested = true;
@@ -76,7 +75,9 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
             if (!string.IsNullOrEmpty(savedUiVer)) _uiVersion = savedUiVer;
         }
         _ota = new OtaUpdateService(uiActiveDir);
-        _supabase = new SupabaseRelayClient(Path.Combine(_dataDir, "state", "supabase.json"));
+        _supabase = new SupabaseRelayClient(
+            statePath: Path.Combine(_dataDir, "state", "supabase.json"),
+            verifier: new CommandVerifier(Path.Combine(_dataDir, "state", "nonces.json")));
         _supabase.StatusChanged += status =>
         {
             _ = BroadcastEventAsync("supabase_status_changed", JsonSerializer.SerializeToElement(status, DeadBoltJsonContext.Default.SupabaseStatusDto));
@@ -276,6 +277,13 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
                 {
                     var info = new PairingInfoDto(_supabase.DeviceId ?? _deviceId, Environment.MachineName, "0000db01-0000-1000-8000-00805f9b34fb", _supabase.IsSignedIn, null);
                     return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(info, DeadBoltJsonContext.Default.PairingInfoDto));
+                }
+                case "create_pairing_qr":
+                {
+                    var (ok, msg, qr) = await _supabase.CreatePairingQrAsync(_deviceId, ct).ConfigureAwait(false);
+                    if (!ok || qr is null) return IpcResponse.Failure(req.Id, "pairing_qr_failed", msg);
+                    LogAudit("local-user", "windows_ui", "pairing", "create_pairing_qr", "ok");
+                    return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(qr, DeadBoltJsonContext.Default.PairingQrPayloadDto));
                 }
                 case "supabase_get_status":
                     return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(_supabase.GetStatus(), DeadBoltJsonContext.Default.SupabaseStatusDto));

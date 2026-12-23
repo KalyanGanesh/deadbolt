@@ -4,9 +4,11 @@ import { PinLockScreen } from '@/components/PinLockScreen';
 import { AppShell } from '@/components/layout/AppShell';
 import {
   appendAuditEntry,
+  callHostIpc,
   createInitialAuditLogs,
   createInitialStatus,
   generateInitialTelemetry,
+  isWebViewHost,
   loadInitialModules,
   nextTelemetryPoint,
 } from '@/lib/ipcClient';
@@ -55,6 +57,9 @@ function DeadBoltApp() {
   }, [modules, uptimeSeconds, unlocked]);
 
   const handleToggleModule = (id: string, enabled: boolean) => {
+    if (isWebViewHost()) {
+      void callHostIpc('set_module_state', { moduleId: id, enabled });
+    }
     setModules((prev) =>
       prev.map((m) =>
         m.id === id && m.userToggleable && !m.alwaysActive

@@ -254,4 +254,50 @@ public sealed class DeadBoltCoreTests
         Assert.False(OtaUpdateService.IsNewerVersion("0.2.0", "0.2.0"));
         Assert.Equal(32, OtaUpdateService.ExtractRawEd25519PublicKey(OtaUpdateService.DefaultReleasePublicKeySpkiB64).Length);
     }
+
+    [Fact]
+    public void Persistence_SavesAndReloadsNoncesAndEmergencyState()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"deadbolt-persist-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var emPath = Path.Combine(dir, "emergency.json");
+            var em1 = new EmergencyExitCoordinator(initialAdminPassphrase: "persist-pass", forceSafeMode: false, statePath: emPath);
+            var totp1 = em1.ComputeTotp(DateTimeOffset.UtcNow);
+            Assert.Equal(10, em1.RecoveryCodesRemaining);
+
+            // Reload from disk: TOTP secret & passphrase must match
+            var em2 = new EmergencyExitCoordinator(forceSafeMode: false, statePath: emPath);
+            Assert.True(em2.VerifyTotp(totp1, DateTimeOffset.UtcNow));
+            Assert.True(em2.VerifyAdminPassphrase("persist-pass", DateTimeOffset.UtcNow).Valid);
+
+            // Reloaded CommandVerifier must reject replayed nonce across restarts
+            var noncePath = Path.Combine(dir, "nonces.json");
+            using var key = Key.Create(SignatureAlgorithm.Ed25519);
+            var pub = key.PublicKey.Export(KeyBlobFormat.RawPublicKey);
+            var now = DateTimeOffset.UtcNow;
+            using var doc = JsonDocument.Parse("{}");
+            var unsigned = new SignedCommandEnvelope(
+                1, Guid.NewGuid().ToString("D"), "pc-1", "android-1",
+                "screenshots", "capture_screen", doc.RootElement.Clone(),
+                "abcdef0123456789abcdef0123456789",
+                now.ToString("O"), now.AddMinutes(5).ToString("O"),
+                null, string.Empty);
+            var sig = SignatureAlgorithm.Ed25519.Sign(key, Encoding.UTF8.GetBytes(CommandVerifier.BuildCanonicalPayload(unsigned)));
+            var signed = unsigned with { Ed25519Signature = Convert.ToBase64String(sig) };
+
+            var v1 = new CommandVerifier(noncePath);
+            Assert.True(v1.Verify(signed, "pc-1", pub, now).Ok);
+
+            var v2 = new CommandVerifier(noncePath);
+            var replay = v2.Verify(signed, "pc-1", pub, now);
+            Assert.False(replay.Ok);
+            Assert.Contains("Replay", replay.Reason);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
 }

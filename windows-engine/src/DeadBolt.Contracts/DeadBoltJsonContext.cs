@@ -46,6 +46,10 @@ namespace DeadBolt.Contracts;
 [JsonSerializable(typeof(OtaManifestDto))]
 [JsonSerializable(typeof(OtaCheckResultDto))]
 [JsonSerializable(typeof(OtaApplyResultDto))]
+[JsonSerializable(typeof(PairingQrPayloadDto))]
+[JsonSerializable(typeof(SupabasePairingSessionInsert))]
+[JsonSerializable(typeof(PersistedEmergencyState))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Dictionary<string, bool>))]
 [JsonSerializable(typeof(string))]
 public sealed partial class DeadBoltJsonContext : JsonSerializerContext;

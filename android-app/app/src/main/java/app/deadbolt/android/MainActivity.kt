@@ -38,6 +38,8 @@ import app.deadbolt.android.ui.theme.DeadBoltColors
 import app.deadbolt.android.ui.theme.DeadBoltTheme
 import kotlinx.coroutines.launch
 
+private val qrJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
 private enum class TabRoute(val label: String) {
     Dashboard("Home"),
     Modules("Modules"),
@@ -219,9 +221,18 @@ private fun DeadBoltAndroidApp(
                             otaMessage = otaMsg,
                             onQrDecoded = { raw ->
                                 repo.savePairingFromQr(raw)
-                                    .onSuccess {
-                                        pairedPc = it
-                                        pairMsg = "Paired ${it.displayName} + saved BLE credentials."
+                                    .onSuccess { paired ->
+                                        pairedPc = paired
+                                        pairMsg = "Paired ${paired.displayName} + saved BLE credentials."
+                                        val sessionId = runCatching {
+                                            qrJson.decodeFromString<app.deadbolt.android.data.PairingQrPayload>(raw).sessionId
+                                        }.getOrNull()
+                                        if (sessionId != null && repo.supabase.getSessionInfo().signedIn) {
+                                            scope.launch {
+                                                repo.supabase.claimPairingSession(sessionId)
+                                                    .onSuccess { pairMsg = "Paired ${paired.displayName} (claimed in Supabase)." }
+                                            }
+                                        }
                                     }
                                     .onFailure {
                                         pairMsg = "Invalid QR payload: ${it.message}"

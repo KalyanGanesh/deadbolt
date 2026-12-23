@@ -7,13 +7,21 @@ using NSec.Cryptography;
 namespace DeadBolt.Core;
 
 /// <summary>
-/// Verifies Ed25519-signed remote command envelopes with TTL and nonce replay protection.
+/// Verifies Ed25519-signed remote command envelopes with TTL and persistent nonce replay protection.
 /// </summary>
 public sealed class CommandVerifier
 {
     private readonly SignatureAlgorithm _ed25519 = SignatureAlgorithm.Ed25519;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenNonces = new();
     private readonly TimeSpan _maxClockSkew = TimeSpan.FromSeconds(30);
+    private readonly string? _nonceStorePath;
+    private readonly Lock _persistLock = new();
+
+    public CommandVerifier(string? nonceStorePath = null)
+    {
+        _nonceStorePath = nonceStorePath;
+        LoadPersistedNonces();
+    }
 
     public (bool Ok, string Reason) Verify(
         SignedCommandEnvelope envelope,
@@ -49,12 +57,15 @@ public sealed class CommandVerifier
             var payload = Encoding.UTF8.GetBytes(BuildCanonicalPayload(envelope));
             if (!_ed25519.Verify(pubKey, payload, sig))
             {
+                _seenNonces.TryRemove(nonceKey, out _);
                 return (false, "Invalid Ed25519 signature.");
             }
+            PersistNonces();
             return (true, "ok");
         }
         catch (Exception ex) when (ex is FormatException or ArgumentException)
         {
+            _seenNonces.TryRemove(nonceKey, out _);
             return (false, $"Malformed key or signature: {ex.Message}");
         }
     }
@@ -81,6 +92,48 @@ public sealed class CommandVerifier
             {
                 _seenNonces.TryRemove(kv.Key, out _);
             }
+        }
+    }
+
+    private void LoadPersistedNonces()
+    {
+        if (_nonceStorePath is null || !File.Exists(_nonceStorePath)) return;
+        try
+        {
+            var raw = File.ReadAllText(_nonceStorePath);
+            var map = JsonSerializer.Deserialize(raw, DeadBoltJsonContext.Default.DictionaryStringString);
+            if (map is null) return;
+            var now = DateTimeOffset.UtcNow;
+            foreach (var kv in map)
+            {
+                if (DateTimeOffset.TryParse(kv.Value, out var exp) && exp > now)
+                {
+                    _seenNonces[kv.Key] = exp;
+                }
+            }
+        }
+        catch { }
+    }
+
+    private void PersistNonces()
+    {
+        if (_nonceStorePath is null) return;
+        lock (_persistLock)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(_nonceStorePath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                var snapshot = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var kv in _seenNonces)
+                {
+                    snapshot[kv.Key] = kv.Value.ToString("O");
+                }
+                File.WriteAllText(
+                    _nonceStorePath,
+                    JsonSerializer.Serialize(snapshot, DeadBoltJsonContext.Default.DictionaryStringString));
+            }
+            catch { }
         }
     }
 }

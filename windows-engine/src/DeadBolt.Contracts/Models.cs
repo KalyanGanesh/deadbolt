@@ -307,3 +307,34 @@ public sealed record OtaApplyResultDto(
     [property: JsonPropertyName("appliedVersion")] string? AppliedVersion,
     [property: JsonPropertyName("activeDir")] string? ActiveDir,
     [property: JsonPropertyName("message")] string Message);
+
+// ── Pairing QR & Persistence DTOs ──
+
+public sealed record PairingQrPayloadDto(
+    [property: JsonPropertyName("version")] int Version,
+    [property: JsonPropertyName("sessionId")] string SessionId,
+    [property: JsonPropertyName("pcDeviceId")] string PcDeviceId,
+    [property: JsonPropertyName("pcDisplayName")] string PcDisplayName,
+    [property: JsonPropertyName("pcEd25519PublicKey")] string PcEd25519PublicKey,
+    [property: JsonPropertyName("pcEcdhPublicKey")] string PcEcdhPublicKey,
+    [property: JsonPropertyName("bleMac")] string? BleMac,
+    [property: JsonPropertyName("bleServiceUuid")] string BleServiceUuid,
+    [property: JsonPropertyName("nonce")] string Nonce,
+    [property: JsonPropertyName("issuedAt")] string IssuedAt,
+    [property: JsonPropertyName("expiresAt")] string ExpiresAt);
+
+public sealed record SupabasePairingSessionInsert(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("user_id")] string UserId,
+    [property: JsonPropertyName("pc_device_id")] string PcDeviceId,
+    [property: JsonPropertyName("nonce")] string Nonce,
+    [property: JsonPropertyName("ble_service_uuid")] string BleServiceUuid,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("expires_at")] string ExpiresAt);
+
+public sealed record PersistedEmergencyState(
+    [property: JsonPropertyName("totpSecretProtectedB64")] string TotpSecretProtectedB64,
+    [property: JsonPropertyName("bleSecretProtectedB64")] string BleSecretProtectedB64,
+    [property: JsonPropertyName("passphraseSaltB64")] string PassphraseSaltB64,
+    [property: JsonPropertyName("passphraseHashB64")] string PassphraseHashB64,
+    [property: JsonPropertyName("recoveryCodeHashes")] string[] RecoveryCodeHashes);

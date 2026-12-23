@@ -213,6 +213,55 @@ public sealed class SupabaseRelayClient : IDisposable
         NotifyStatusChanged();
     }
 
+    public async Task<(bool Ok, string Message, PairingQrPayloadDto? Qr)> CreatePairingQrAsync(
+        string fallbackDeviceId, CancellationToken ct)
+    {
+        var sessionId = Guid.NewGuid().ToString("D");
+        var nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(18));
+        var now = DateTimeOffset.UtcNow;
+        var expires = now.AddMinutes(3);
+        const string bleUuid = "0000db01-0000-1000-8000-00805f9b34fb";
+        var effectiveDeviceId = _deviceId ?? fallbackDeviceId;
+
+        if (IsSignedIn && await RefreshSessionIfNeededAsync(ct).ConfigureAwait(false) &&
+            await EnsureDeviceRegisteredAsync(ct).ConfigureAwait(false) &&
+            !string.IsNullOrEmpty(_userId) && !string.IsNullOrEmpty(_deviceId))
+        {
+            effectiveDeviceId = _deviceId;
+            var insert = new SupabasePairingSessionInsert(
+                Id: sessionId,
+                UserId: _userId,
+                PcDeviceId: _deviceId,
+                Nonce: nonce,
+                BleServiceUuid: bleUuid,
+                Status: "pending",
+                ExpiresAt: expires.ToString("O"));
+            var body = JsonSerializer.Serialize(insert, DeadBoltJsonContext.Default.SupabasePairingSessionInsert);
+            using var req = CreateAuthedRequest(HttpMethod.Post, $"{_url}/rest/v1/pairing_sessions", body);
+            req.Headers.Add("Prefer", "return=minimal");
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var err = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                return (false, $"Could not register pairing session ({(int)resp.StatusCode}): {Truncate(err, 120)}", null);
+            }
+        }
+
+        var qr = new PairingQrPayloadDto(
+            Version: 1,
+            SessionId: sessionId,
+            PcDeviceId: effectiveDeviceId,
+            PcDisplayName: Environment.MachineName,
+            PcEd25519PublicKey: _ed25519PublicKeyB64,
+            PcEcdhPublicKey: _ecdhPublicKeyB64,
+            BleMac: null,
+            BleServiceUuid: bleUuid,
+            Nonce: nonce,
+            IssuedAt: now.ToString("O"),
+            ExpiresAt: expires.ToString("O"));
+        return (true, IsSignedIn ? "Live Supabase pairing QR generated (3m TTL)." : "Offline pairing QR generated (3m TTL).", qr);
+    }
+
     public async Task<bool> EnsureDeviceRegisteredAsync(CancellationToken ct)
     {
         if (!await RefreshSessionIfNeededAsync(ct).ConfigureAwait(false) || string.IsNullOrEmpty(_userId))

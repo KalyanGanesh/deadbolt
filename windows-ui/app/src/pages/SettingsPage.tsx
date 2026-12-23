@@ -69,11 +69,23 @@ export function SettingsPage({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isWebViewHost()) {
+      const ipc = await callHostIpc('pin_change', { currentPin, newPin });
+      if (ipc.ok) {
+        setMsg({ ok: true, text: '4-digit App PIN updated in Windows Service (DPAPI + PBKDF2-SHA256).' });
+        setCurrentPin('');
+        setNewPin('');
+        onPinChanged();
+      } else {
+        setMsg({ ok: false, text: ipc.error || 'Could not update PIN.' });
+      }
+      return;
+    }
     const res = changeSimPin(currentPin, newPin);
     if (res.ok) {
-      setMsg({ ok: true, text: '4-digit App PIN updated (DPAPI + PBKDF2-SHA256 in engine).' });
+      setMsg({ ok: true, text: '4-digit App PIN updated (preview simulator).' });
       setCurrentPin('');
       setNewPin('');
       onPinChanged();
