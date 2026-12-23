@@ -69,7 +69,8 @@ public static class IpcFraming
     }
 
     /// <summary>
-    /// Builds a strict ACL allowing only SYSTEM, Administrators, and the specified user SID.
+    /// Builds a strict local-only ACL allowing SYSTEM, Administrators, and local Interactive
+    /// desktop users (so non-elevated Start Menu DeadBolt.Panel can talk to LocalSystem service).
     /// Explicitly denies network/anonymous access.
     /// </summary>
     public static PipeSecurity CreateHardenedPipeSecurity(SecurityIdentifier? interactiveUserSid = null)
@@ -78,11 +79,13 @@ public static class IpcFraming
 
         var systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
         var adminsSid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var interactiveSid = new SecurityIdentifier(WellKnownSidType.InteractiveSid, null);
         var networkSid = new SecurityIdentifier(WellKnownSidType.NetworkSid, null);
         var anonymousSid = new SecurityIdentifier(WellKnownSidType.AnonymousSid, null);
 
         security.AddAccessRule(new PipeAccessRule(systemSid, PipeAccessRights.FullControl, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(adminsSid, PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(interactiveSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
 
         var userSid = interactiveUserSid ?? WindowsIdentity.GetCurrent().User;
         if (userSid is not null && !userSid.Equals(systemSid) && !userSid.Equals(adminsSid))
@@ -104,7 +107,7 @@ public static class IpcFraming
             PipeDirection.InOut,
             maxInstances,
             PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly,
+            PipeOptions.Asynchronous,
             inBufferSize: 64 * 1024,
             outBufferSize: 64 * 1024,
             security);

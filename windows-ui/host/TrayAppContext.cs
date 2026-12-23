@@ -115,21 +115,53 @@ public sealed class TrayAppContext : ApplicationContext
 
     private async Task ForwardToPipeAsync(string json)
     {
+        string? reqId = null;
         try
         {
-            using var pipe = new NamedPipeClientStream(".", DeadBoltConstants.IpcPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-            await pipe.ConnectAsync(1500, _cts.Token);
-            await IpcFraming.WriteFrameAsync(pipe, json, _cts.Token);
-            var reply = await IpcFraming.ReadFrameAsync(pipe, _cts.Token);
-            if (reply is not null)
+            using (var doc = JsonDocument.Parse(json))
             {
+                if (doc.RootElement.TryGetProperty("id", out var idProp) && idProp.ValueKind == JsonValueKind.String)
+                {
+                    reqId = idProp.GetString();
+                }
+            }
+
+            using var pipe = new NamedPipeClientStream(".", DeadBoltConstants.IpcPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await pipe.ConnectAsync(3000, _cts.Token);
+            await IpcFraming.WriteFrameAsync(pipe, json, _cts.Token);
+
+            // Read frames until the matching response arrives (forwarding any interleaved events).
+            while (!_cts.IsCancellationRequested)
+            {
+                var reply = await IpcFraming.ReadFrameAsync(pipe, _cts.Token);
+                if (reply is null) break;
                 _webView.CoreWebView2?.PostWebMessageAsJson(reply);
+
+                try
+                {
+                    using var replyDoc = JsonDocument.Parse(reply);
+                    if (replyDoc.RootElement.TryGetProperty("kind", out var k) &&
+                        k.GetString() == "response")
+                    {
+                        break;
+                    }
+                }
+                catch
+                {
+                    break;
+                }
             }
             UpdateTrayState("online");
         }
-        catch
+        catch (Exception ex)
         {
             UpdateTrayState("offline");
+            if (!string.IsNullOrEmpty(reqId) && _webView.CoreWebView2 is not null)
+            {
+                var err = IpcResponse.Failure(reqId, "pipe_error", ex.Message);
+                var errJson = JsonSerializer.Serialize(err, DeadBoltJsonContext.Default.IpcResponse);
+                _webView.CoreWebView2.PostWebMessageAsJson(errJson);
+            }
         }
     }
 

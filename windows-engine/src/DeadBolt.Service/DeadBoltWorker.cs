@@ -20,7 +20,7 @@ namespace DeadBolt.Service;
 /// </summary>
 public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundService, IModuleContext
 {
-    private const string EngineVersion = "0.4.2";
+    private const string EngineVersion = "0.4.3";
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly string _dataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
