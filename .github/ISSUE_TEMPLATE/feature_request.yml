@@ -1,0 +1,28 @@
+name: Feature Request
+description: Propose a new module or improvement to DeadBolt.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+      description: What capability would you like to add or improve?
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Target Platform
+      options:
+        - Both Windows & Android
+        - Windows Engine / Control Panel
+        - Android App
+        - Contracts / Infrastructure
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security / Emergency Safeguard Considerations
+      description: Does this action require biometric signing, safety timers, or Safe Mode bypass?

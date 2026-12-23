@@ -1,3 +1,5 @@
+> **Historical Design Brief:** This document is the original project specification. During Review Gate 1, the default Windows Control Panel theme was finalized as **Frost Glass** with **Left Sidebar** navigation.
+
 # PROJECT: DeadBolt (Cross-Platform PC Security & Remote Control Suite)
 
 Build **DeadBolt**, a commercial-grade Windows + Android security and remote-control application hosted in a **public GitHub repository** (`deadbolt`) with **Supabase** as the backend.
@@ -48,10 +50,10 @@ Do not wait for manual assets. Automate all of the following via scripts:
 - **NO STATIC IMAGES:** Never generate static mockup images to show UI designs or themes.
 - **RESEARCH & BUILD LIVE PRESETS:** Research open-source design systems, fonts, and component styles, then build a **Live Theme & Layout Studio** directly inside the running Windows Control Panel (previewable via `/browser`).
 - **4 REQUIRED LIVE THEME PRESETS (NO RED GLOW):**
-  1. **Telegram Clean**: Frosted glass, ultra-fluid physics-based panel transitions (`Motion Primitives` + `Animate UI`), rounded cards, clean typography (*Inter* / *Plus Jakarta Sans*).
+  1. **Frost Glass**: Frosted glass, ultra-fluid physics-based panel transitions (`Motion Primitives` + `Animate UI`), rounded cards, clean typography (*Inter* / *Plus Jakarta Sans*).
   2. **Retro / Pixelated**: Authentic 8-bit/16-bit aesthetic using **`8bitcn/ui`** components and *Press Start 2P* / *Silkscreen* pixel fonts.
   3. **ASCII / Classic Terminal**: Sharp ASCII box borders, classic monochrome technical palette (phosphor green / amber options), and *JetBrains Mono* / *VT323*.
-  4. **Maglev Clean**: Sleek, fast, utilitarian layout inspired by modern open-source downloaders—compact status bars, crisp cards, zero clutter.
+  4. **Maglev Clean**: Sleek, fast, utilitarian layout inspired by modern open-source downloadersâ€”compact status bars, crisp cards, zero clutter.
 - **LIVE THEME COMPARISON & CUSTOMIZATION:**
   - Include a live **Theme & Layout Comparison View** with interactive **shadcn/ui Charts** (e.g., live simulated CPU/RAM/network graphs and audit log tables) styled in each theme so the user can see how real data, animations, and charts look in every preset.
   - Allow live customization of navigation layout (sidebar vs. bottom dock), card density, animation speed, and font pairings.
@@ -78,9 +80,9 @@ Do not wait for manual assets. Automate all of the following via scripts:
 ## 6. PHASED EXECUTION & REVIEW GATES
 Stop and ask for user review at the end of EVERY phase before proceeding:
 - **Phase 0 (Repo, Contracts & Branding)**: Scaffold monorepo, Supabase schema/auth, `/contracts` JSON schemas, SVG logo + icon generator, and GitHub Actions for `.msi` / `.apk` / UI hot-patch releases.
-- **Phase 1 (Windows Core + Live Theme Studio)**: Build C# Native AOT service + watchdog + Named Pipes IPC, and the React/`shadcn/ui` Control Panel with the 4 live themes, live charts, and 4-digit PIN lock. **→ REVIEW GATE 1: User tests live themes in `/browser`, picks favorite, requests tweaks.**
-- **Phase 2 (Android App & QR+BLE Pairing)**: Build Kotlin Material 3 app, QR scanner, BLE key handoff, biometrics + Guard PIN, and live Phone-to-PC status ping + module ON/OFF toggles. **→ REVIEW GATE 2.**
-- **Phase 3 (Core Modules)**: Implement Core `IAppModule` plugins + Emergency Exit safeguards. **→ REVIEW GATE 3: User tests every toggle from Android.**
-- **Phase 4 (Extra Security, Rich Extras & OTA Packaging)**: Implement remaining modules, test signed `.msi`, `.apk`, and UI hot-patch OTA flow via GitHub Releases. **→ FINAL REVIEW.**
+- **Phase 1 (Windows Core + Live Theme Studio)**: Build C# Native AOT service + watchdog + Named Pipes IPC, and the React/`shadcn/ui` Control Panel with the 4 live themes, live charts, and 4-digit PIN lock. **â†’ REVIEW GATE 1: User tests live themes in `/browser`, picks favorite, requests tweaks.**
+- **Phase 2 (Android App & QR+BLE Pairing)**: Build Kotlin Material 3 app, QR scanner, BLE key handoff, biometrics + Guard PIN, and live Phone-to-PC status ping + module ON/OFF toggles. **â†’ REVIEW GATE 2.**
+- **Phase 3 (Core Modules)**: Implement Core `IAppModule` plugins + Emergency Exit safeguards. **â†’ REVIEW GATE 3: User tests every toggle from Android.**
+- **Phase 4 (Extra Security, Rich Extras & OTA Packaging)**: Implement remaining modules, test signed `.msi`, `.apk`, and UI hot-patch OTA flow via GitHub Releases. **â†’ FINAL REVIEW.**
 
 Start now by generating the detailed **Phase 0 & Phase 1 implementation plan**.

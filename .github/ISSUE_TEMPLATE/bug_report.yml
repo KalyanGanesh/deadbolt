@@ -1,0 +1,45 @@
+name: Bug Report
+description: Report an issue with the Windows Service, Control Panel UI, Android APK, Supabase relay, or OTA updater.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting a bug! For security vulnerabilities, please use GitHub Security Advisories instead.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - Windows Engine / Service (.msi)
+        - Windows Control Panel UI
+        - Android Companion App (.apk)
+        - Supabase Relay / Pairing
+        - OTA Updater
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DeadBolt Version
+      placeholder: "e.g. v0.4.6"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS Version
+      placeholder: "e.g. Windows 11 24H2 / Android 14"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce & Expected vs. Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs (redact any tokens or emails)
+      description: Optional Windows Event Log / audit.jsonl snippet or Android error banner text.

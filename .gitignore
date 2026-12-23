@@ -46,9 +46,10 @@ captures/
 supabase/.temp/
 supabase/.branches/
 
-# OS & logs
+# OS, logs & local prompt scratch files
 .DS_Store
 Thumbs.db
 *.log
 *.jsonl
 coverage/
+gemini-code-*.md

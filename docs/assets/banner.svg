@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#070D19"/>
+      <stop offset="55%" stop-color="#0B1220"/>
+      <stop offset="100%" stop-color="#111C33"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(210 160) rotate(90) scale(220 340)">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowIndigo" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(980 120) rotate(90) scale(220 340)">
+      <stop offset="0%" stop-color="#818CF8" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="320" rx="24" fill="url(#bg)"/>
+  <rect x="2" y="2" width="1196" height="316" rx="22" stroke="#1E293B" stroke-width="2"/>
+  <rect width="1200" height="320" rx="24" fill="url(#glowCyan)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#glowIndigo)"/>
+
+  <!-- Subtle architectural grid -->
+  <g stroke="#1E293B" stroke-opacity="0.45" stroke-width="1">
+    <line x1="0" y1="80" x2="1200" y2="80"/>
+    <line x1="0" y1="160" x2="1200" y2="160"/>
+    <line x1="0" y1="240" x2="1200" y2="240"/>
+    <line x1="300" y1="0" x2="300" y2="320"/>
+    <line x1="600" y1="0" x2="600" y2="320"/>
+    <line x1="900" y1="0" x2="900" y2="320"/>
+  </g>
+
+  <!-- DeadBolt Emblem -->
+  <g transform="translate(88, 52)">
+    <rect x="8" y="8" width="200" height="200" rx="46" fill="#0F172A" stroke="#334155" stroke-width="3"/>
+    <path d="M74 96V70C74 51.2223 89.2223 36 108 36C126.778 36 142 51.2223 142 70V96" stroke="#E2E8F0" stroke-width="14" stroke-linecap="round"/>
+    <rect x="52" y="90" width="112" height="90" rx="20" fill="#F8FAFC"/>
+    <rect x="125" y="122" width="44" height="26" rx="7" fill="#0B1220"/>
+    <rect x="139" y="127" width="32" height="16" rx="5" fill="#38BDF8"/>
+    <path d="M107 110L90 137H104L98 160L121 129H106L114 110H107Z" fill="#0B1220"/>
+  </g>
+
+  <!-- Typography -->
+  <text x="336" y="128" fill="#F8FAFC" font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="68" font-weight="800" letter-spacing="-1.5">DeadBolt</text>
+  <text x="338" y="170" fill="#CBD5E1" font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="22" font-weight="500">
+    Cross-Platform Windows + Android PC Security &amp; Remote Control Suite
+  </text>
+
+  <!-- Feature Pills -->
+  <g transform="translate(338, 206)" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" font-weight="600">
+    <rect x="0" y="0" width="168" height="34" rx="10" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.6"/>
+    <text x="84" y="22" text-anchor="middle" fill="#38BDF8">.NET 10 Native AOT</text>
+
+    <rect x="180" y="0" width="154" height="34" rx="10" fill="#0F172A" stroke="#818CF8" stroke-opacity="0.6"/>
+    <text x="257" y="22" text-anchor="middle" fill="#A5B4FC">Kotlin Compose</text>
+
+    <rect x="346" y="0" width="160" height="34" rx="10" fill="#0F172A" stroke="#34D399" stroke-opacity="0.6"/>
+    <text x="426" y="22" text-anchor="middle" fill="#34D399">Supabase + RLS</text>
+
+    <rect x="518" y="0" width="174" height="34" rx="10" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.6"/>
+    <text x="605" y="22" text-anchor="middle" fill="#E2E8F0">Ed25519 Signed OTA</text>
+  </g>
+</svg>
