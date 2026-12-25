@@ -184,17 +184,26 @@ public sealed class DeadBoltCoreTests
         Assert.Equal(100, audio.VolumePercent);
         alarm.StopAlarm("test_done");
 
-        var lockMsg = new LockMessageModule(safeEmergency);
+        var lockStateDir = Path.Combine(Path.GetTempPath(), $"deadbolt-lock-{Guid.NewGuid():N}");
+        var lockMsg = new LockMessageModule(safeEmergency, stateDir: lockStateDir);
         await lockMsg.StartAsync(ctx, CancellationToken.None);
-        using var lockPayload = JsonDocument.Parse("""{"message":"Test banner","lockNow":false}""");
-        var lockRes = await lockMsg.ExecuteCommandAsync("show_message", lockPayload.RootElement, CancellationToken.None);
+        // Without banner: must NOT arm banner or flag
+        using var noBannerPayload = JsonDocument.Parse("""{"withBanner":false,"lockNow":false}""");
+        Assert.True((await lockMsg.ExecuteCommandAsync("show_message", noBannerPayload.RootElement, CancellationToken.None)).Ok);
+        Assert.Null(lockMsg.ActiveMessage);
+        Assert.False(lockMsg.IsBannerArmed);
+        // With banner: must arm banner and flag
+        using var withBannerPayload = JsonDocument.Parse("""{"withBanner":true,"message":"Test banner","lockNow":false}""");
+        var lockRes = await lockMsg.ExecuteCommandAsync("show_message", withBannerPayload.RootElement, CancellationToken.None);
         Assert.True(lockRes.Ok);
         Assert.Equal("Test banner", lockMsg.ActiveMessage);
-        // Emergency exit must also clear active lock banner
+        Assert.True(lockMsg.IsBannerArmed);
+        // Emergency exit must clear active lock banner and flag
         safeEmergency.TriggerEmergencyExit("test_clear");
         Assert.Null(lockMsg.ActiveMessage);
+        Assert.False(lockMsg.IsBannerArmed);
         Assert.True((await lockMsg.ExecuteCommandAsync("clear_message", default, CancellationToken.None)).Ok);
-        Assert.Null(lockMsg.ActiveMessage);
+        if (Directory.Exists(lockStateDir)) Directory.Delete(lockStateDir, recursive: true);
 
         var shot = new ScreenshotsModule();
         await shot.StartAsync(ctx, CancellationToken.None);

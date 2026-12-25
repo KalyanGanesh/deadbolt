@@ -26,13 +26,21 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.ScreenshotMonitor
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,9 +64,75 @@ fun DashboardScreen(
     onPingPc: () -> Unit,
     onBleScan: () -> Unit,
     onQuickAction: (String) -> Unit,
+    onLockPc: (withBanner: Boolean, message: String) -> Unit,
+    onClearBanner: () -> Unit,
     onGoPair: () -> Unit,
     onLockApp: () -> Unit,
 ) {
+    var showLockDialog by remember { mutableStateOf(false) }
+    var bannerMessage by remember { mutableStateOf("This PC is locked via DeadBolt. Please contact the owner.") }
+
+    if (showLockDialog) {
+        AlertDialog(
+            onDismissRequest = { showLockDialog = false },
+            containerColor = DeadBoltColors.Surface,
+            title = { Text("Lock Windows PC", color = DeadBoltColors.Foreground) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Choose whether to lock immediately without a legal-notice banner or display a banner on the Windows lock screen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DeadBoltColors.Muted,
+                    )
+                    OutlinedTextField(
+                        value = bannerMessage,
+                        onValueChange = { bannerMessage = it },
+                        label = { Text("Banner message (optional)") },
+                        singleLine = false,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            showLockDialog = false
+                            onLockPc(false, bannerMessage)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DeadBoltColors.Primary,
+                            contentColor = DeadBoltColors.OnPrimary,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Lock Without Banner")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showLockDialog = false
+                            onLockPc(true, bannerMessage)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Lock With Banner", color = DeadBoltColors.Foreground)
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        showLockDialog = false
+                        onClearBanner()
+                    }) {
+                        Text("Clear Banner", color = DeadBoltColors.Warn)
+                    }
+                    TextButton(onClick = { showLockDialog = false }) {
+                        Text("Cancel", color = DeadBoltColors.Muted)
+                    }
+                }
+            },
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -220,7 +294,7 @@ fun DashboardScreen(
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             QuickActionTile("Lock Screen", Icons.Rounded.Lock, Modifier.weight(1f)) {
-                onQuickAction("lock_message:show_message")
+                showLockDialog = true
             }
             QuickActionTile("Screenshot", Icons.Rounded.ScreenshotMonitor, Modifier.weight(1f)) {
                 onQuickAction("screenshots:capture_screen")

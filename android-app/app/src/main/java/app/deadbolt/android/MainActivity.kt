@@ -42,6 +42,9 @@ import app.deadbolt.android.ui.theme.DeadBoltColors
 import app.deadbolt.android.ui.theme.DeadBoltTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.UUID
 
 private val qrJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
@@ -177,13 +180,14 @@ private fun DeadBoltAndroidApp(
                                 if (pc == null || parts.size != 2 || !repo.supabase.getSessionInfo().signedIn) {
                                     actionMsg = "Queued local action: $action (sign in & pair PC for live Ed25519 relay)"
                                 } else {
-                                    val sendCommand: (String?) -> Unit = { bioId ->
+                                    val sendCommand: (String?, JsonObject) -> Unit = { bioId, payload ->
                                         scope.launch {
                                             actionMsg = "Signing & sending ${parts[1]}…"
                                             repo.supabase.enqueueSignedCommand(
                                                 targetPcDeviceId = pc.deviceId,
                                                 moduleId = parts[0],
                                                 action = parts[1],
+                                                payload = payload,
                                                 biometricChallengeId = bioId,
                                             ).onSuccess { cmdId ->
                                                 actionMsg = "Dispatched ${parts[1]} (${cmdId.take(8)}…); awaiting PC…"
@@ -215,11 +219,70 @@ private fun DeadBoltAndroidApp(
                                             title = "Approve Loud Alarm",
                                             subtitle = "Fingerprint required for high-impact remote action",
                                             challenge = challengeId,
-                                            onSuccess = { sendCommand(challengeId) },
+                                            onSuccess = { sendCommand(challengeId, buildJsonObject {}) },
                                             onFallbackOrError = { err -> actionMsg = "Cancelled: $err" },
                                         )
                                     } else {
-                                        sendCommand(null)
+                                        sendCommand(null, buildJsonObject {})
+                                    }
+                                }
+                            },
+                            onLockPc = { withBanner, message ->
+                                val pc = pairedPc
+                                if (pc == null || !repo.supabase.getSessionInfo().signedIn) {
+                                    actionMsg = "Sign in & pair PC first to lock remotely."
+                                } else {
+                                    scope.launch {
+                                        val payload = buildJsonObject {
+                                            put("withBanner", withBanner)
+                                            put("lockNow", true)
+                                            if (withBanner && message.isNotBlank()) put("message", message.trim())
+                                        }
+                                        actionMsg = if (withBanner) "Locking PC with banner…" else "Locking PC without banner…"
+                                        repo.supabase.enqueueSignedCommand(
+                                            targetPcDeviceId = pc.deviceId,
+                                            moduleId = "lock_message",
+                                            action = "show_message",
+                                            payload = payload,
+                                        ).onSuccess { cmdId ->
+                                            actionMsg = "Dispatched lock (${if (withBanner) "with banner" else "no banner"}, ${cmdId.take(8)}…); awaiting PC…"
+                                            repeat(8) {
+                                                delay(1200)
+                                                val st = repo.supabase.fetchCommandStatus(cmdId).getOrNull()
+                                                if (st != null && st.status != "pending") {
+                                                    actionMsg = "${st.status.uppercase()}: ${st.message ?: "PC locked"}"
+                                                    return@launch
+                                                }
+                                            }
+                                        }.onFailure { err ->
+                                            actionMsg = "Relay error: ${err.message}"
+                                        }
+                                    }
+                                }
+                            },
+                            onClearBanner = {
+                                val pc = pairedPc
+                                if (pc == null || !repo.supabase.getSessionInfo().signedIn) {
+                                    actionMsg = "Sign in & pair PC first to clear banner."
+                                } else {
+                                    scope.launch {
+                                        actionMsg = "Clearing legal-notice banner…"
+                                        repo.supabase.enqueueSignedCommand(
+                                            targetPcDeviceId = pc.deviceId,
+                                            moduleId = "lock_message",
+                                            action = "clear_message",
+                                        ).onSuccess { cmdId ->
+                                            repeat(8) {
+                                                delay(1200)
+                                                val st = repo.supabase.fetchCommandStatus(cmdId).getOrNull()
+                                                if (st != null && st.status != "pending") {
+                                                    actionMsg = "${st.status.uppercase()}: ${st.message ?: "Banner cleared"}"
+                                                    return@launch
+                                                }
+                                            }
+                                        }.onFailure { err ->
+                                            actionMsg = "Relay error: ${err.message}"
+                                        }
                                     }
                                 }
                             },

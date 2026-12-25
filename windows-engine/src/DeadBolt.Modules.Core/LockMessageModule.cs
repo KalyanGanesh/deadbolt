@@ -8,43 +8,54 @@ using Microsoft.Win32;
 namespace DeadBolt.Modules.Core;
 
 /// <summary>
-/// Displays a custom recovery/warning banner on the Windows logon/lock screen and
-/// optionally locks the workstation immediately.
+/// Displays an optional legal-notice banner on the Windows logon/lock screen and
+/// locks the workstation immediately.
 ///
-/// FIX (Boot Lock-Screen Persistence Bug):
-/// Previously, every show_message call wrote legalnoticecaption/legalnoticetext to
-/// HKLM\...\Policies\System permanently, causing Windows to display "This PC is locked
-/// via DeadBolt" on every reboot/boot even when the user never pressed Lock.
-///
-/// Now:
-///   - On service startup (StartAsync), any leftover DeadBolt legal-notice banner is
-///     automatically cleared from HKLM unless the user explicitly passed persistAcrossReboot: true.
-///   - show_message only writes HKLM when persistAcrossReboot: true is explicitly requested.
-///   - clear_message and Emergency Exit immediately clear any DeadBolt legal-notice banner.
+/// Behavior:
+///   - "Lock Without Banner" (default / withBanner=false): locks Session 1 immediately,
+///     writes NO HKLM legal-notice banner, and removes any stale DeadBolt banner.
+///   - "Lock With Banner" (withBanner=true or persistAcrossReboot=true): writes the
+///     HKLM legal-notice banner, persists state flag (%ProgramData%\DeadBolt\state\lock-banner.flag),
+///     and locks Session 1 immediately.
+///   - On service startup (StartAsync), any leftover DeadBolt HKLM banner WITHOUT an
+///     active lock-banner.flag is automatically scrubbed so Windows never shows a surprise
+///     "locked contact owner" notice after reboot.
+///   - clear_message and Emergency Exit always remove the flag and clear HKLM immediately.
 /// </summary>
-public sealed partial class LockMessageModule(EmergencyExitCoordinator? emergency = null) : AppModuleBase
+public sealed partial class LockMessageModule(EmergencyExitCoordinator? emergency = null, string? stateDir = null) : AppModuleBase
 {
     private const string PolicyKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
     private const string CaptionValueName = "legalnoticecaption";
     private const string TextValueName = "legalnoticetext";
     private const string DefaultCaption = "DeadBolt Security Lock";
 
+    private readonly string _bannerFlagPath = Path.Combine(
+        stateDir ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            DeadBoltConstants.ProgramDataSubdir,
+            "state"),
+        "lock-banner.flag");
+
     private string? _activeMessage;
     public string? ActiveMessage => _activeMessage;
+    public bool IsBannerArmed => File.Exists(_bannerFlagPath);
 
     public override ModuleDefinition Metadata { get; } = new(
         "lock_message", "Lock-Screen Message",
-        "Display a custom recovery or warning banner on the Windows lock screen.",
+        "Lock Windows immediately with an optional custom legal-notice banner.",
         "core", "medium", false, true, true, false, 3, "active", false,
         ["show_message", "clear_message"]);
 
     public override Task StartAsync(IModuleContext context, CancellationToken cancellationToken)
     {
-        // Always scrub stale DeadBolt legal-notice banners on service start / Windows boot.
-        var cleared = TryClearStaleDeadBoltNotice();
-        if (cleared)
+        // Only preserve the HKLM banner across reboot if the user explicitly armed it via With Banner.
+        if (!File.Exists(_bannerFlagPath))
         {
-            context.LogAudit("system", "service", Metadata.Id, "stale_boot_banner_cleared", "ok");
+            var cleared = TryClearStaleDeadBoltNotice();
+            if (cleared)
+            {
+                context.LogAudit("system", "service", Metadata.Id, "stale_boot_banner_cleared", "ok");
+            }
         }
 
         if (emergency is not null)
@@ -73,7 +84,8 @@ public sealed partial class LockMessageModule(EmergencyExitCoordinator? emergenc
             {
                 var text = "This PC is locked via DeadBolt. Please contact the owner.";
                 var lockNow = true;
-                var persistAcrossReboot = false;
+                var withBanner = false;
+
                 if (payload.ValueKind == JsonValueKind.Object)
                 {
                     if (payload.TryGetProperty("message", out var prop) &&
@@ -86,37 +98,44 @@ public sealed partial class LockMessageModule(EmergencyExitCoordinator? emergenc
                     {
                         lockNow = false;
                     }
-                    if (payload.TryGetProperty("persistAcrossReboot", out var pr) && pr.ValueKind == JsonValueKind.True)
+                    if (payload.TryGetProperty("withBanner", out var wb) && wb.ValueKind == JsonValueKind.True)
                     {
-                        persistAcrossReboot = true;
+                        withBanner = true;
+                    }
+                    else if (payload.TryGetProperty("persistAcrossReboot", out var pr) && pr.ValueKind == JsonValueKind.True)
+                    {
+                        withBanner = true;
                     }
                 }
 
-                _activeMessage = text;
-                var regApplied = false;
-                if (persistAcrossReboot)
+                if (withBanner)
                 {
-                    regApplied = TrySetLegalNotice(DefaultCaption, text);
+                    _activeMessage = text;
+                    var regApplied = TrySetLegalNotice(DefaultCaption, text);
+                    SetBannerFlag(text);
+                    if (lockNow) TryLockWorkstation();
+
+                    var suffix = regApplied
+                        ? "with legal-notice banner"
+                        : "in-memory banner only (elevation required for HKLM)";
+                    return Task.FromResult(new CommandResult(true, $"PC locked ({suffix}): \"{text}\""));
                 }
                 else
                 {
-                    // Ensure no stale boot-blocking banner remains from an earlier run.
+                    _activeMessage = null;
+                    ClearBannerFlag();
                     TryClearStaleDeadBoltNotice();
+                    if (lockNow) TryLockWorkstation();
+                    return Task.FromResult(new CommandResult(true, "PC locked (without legal-notice banner)."));
                 }
-
-                if (lockNow) TryLockWorkstation();
-
-                var suffix = persistAcrossReboot
-                    ? (regApplied ? "persistent HKLM banner armed" : "in-memory only (elevation required for HKLM banner)")
-                    : "session lock only (no reboot banner)";
-                return Task.FromResult(new CommandResult(true, $"Lock-screen armed ({suffix}): \"{text}\""));
             }
             case "clear_message":
             {
                 _activeMessage = null;
+                ClearBannerFlag();
                 var regApplied = TrySetLegalNotice(string.Empty, string.Empty);
                 var suffix = regApplied ? "registry banner cleared" : "in-memory cleared";
-                return Task.FromResult(new CommandResult(true, $"Lock-screen banner cleared ({suffix})."));
+                return Task.FromResult(new CommandResult(true, $"Legal-notice banner cleared ({suffix})."));
             }
             default:
                 return Task.FromResult(new CommandResult(false, $"Unknown action: {action}"));
@@ -126,7 +145,28 @@ public sealed partial class LockMessageModule(EmergencyExitCoordinator? emergenc
     private void OnEmergencyExit(string _)
     {
         _activeMessage = null;
+        ClearBannerFlag();
         TryClearStaleDeadBoltNotice();
+    }
+
+    private void SetBannerFlag(string text)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(_bannerFlagPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllText(_bannerFlagPath, text);
+        }
+        catch { }
+    }
+
+    private void ClearBannerFlag()
+    {
+        try
+        {
+            if (File.Exists(_bannerFlagPath)) File.Delete(_bannerFlagPath);
+        }
+        catch { }
     }
 
     public static bool TryClearStaleDeadBoltNotice()
