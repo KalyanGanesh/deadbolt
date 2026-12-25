@@ -18,7 +18,7 @@
     },
     "channel": {
       "type": "string",
-      "enum": ["stable", "beta", "nightly"]
+      "enum": ["stable", "beta", "nightly", "local"]
     },
     "publishedAt": {
       "type": "string",
@@ -53,7 +53,7 @@
           "url": {
             "type": "string",
             "format": "uri",
-            "pattern": "^https://"
+            "pattern": "^https?://"
           },
           "sha256": {
             "type": "string",

@@ -19,11 +19,10 @@ import { ModulesPage } from '@/pages/ModulesPage';
 import { OverviewPage } from '@/pages/OverviewPage';
 import { PairingPage } from '@/pages/PairingPage';
 import { SettingsPage } from '@/pages/SettingsPage';
-import { ThemeStudioPage } from '@/pages/ThemeStudioPage';
 
 function DeadBoltApp() {
-  const [unlocked, setUnlocked] = useState(true); // Start on Live Theme Studio for Review Gate 1; Lock button tests PIN anytime
-  const [page, setPage] = useState<AppPage>('studio');
+  const [unlocked, setUnlocked] = useState(true);
+  const [page, setPage] = useState<AppPage>('overview');
   const [modules, setModules] = useState<ModuleState[]>(() => loadInitialModules());
   const [logs, setLogs] = useState<AuditEvent[]>(() => createInitialAuditLogs());
   const [telemetry, setTelemetry] = useState<TelemetryPoint[]>(() => generateInitialTelemetry(18));
@@ -125,9 +124,6 @@ function DeadBoltApp() {
             logs={logs}
             onNavigate={setPage}
           />
-        )}
-        {page === 'studio' && (
-          <ThemeStudioPage key="studio" telemetry={telemetry} logs={logs} />
         )}
         {page === 'modules' && (
           <ModulesPage key="modules" modules={modules} onToggle={handleToggleModule} />

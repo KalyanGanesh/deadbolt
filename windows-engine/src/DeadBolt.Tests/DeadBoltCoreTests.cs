@@ -184,12 +184,15 @@ public sealed class DeadBoltCoreTests
         Assert.Equal(100, audio.VolumePercent);
         alarm.StopAlarm("test_done");
 
-        var lockMsg = new LockMessageModule();
+        var lockMsg = new LockMessageModule(safeEmergency);
         await lockMsg.StartAsync(ctx, CancellationToken.None);
         using var lockPayload = JsonDocument.Parse("""{"message":"Test banner","lockNow":false}""");
         var lockRes = await lockMsg.ExecuteCommandAsync("show_message", lockPayload.RootElement, CancellationToken.None);
         Assert.True(lockRes.Ok);
         Assert.Equal("Test banner", lockMsg.ActiveMessage);
+        // Emergency exit must also clear active lock banner
+        safeEmergency.TriggerEmergencyExit("test_clear");
+        Assert.Null(lockMsg.ActiveMessage);
         Assert.True((await lockMsg.ExecuteCommandAsync("clear_message", default, CancellationToken.None)).Ok);
         Assert.Null(lockMsg.ActiveMessage);
 
@@ -279,6 +282,25 @@ public sealed class DeadBoltCoreTests
         Assert.True(OtaUpdateService.IsNewerVersion("0.2.0", "0.1.0"));
         Assert.False(OtaUpdateService.IsNewerVersion("0.2.0", "0.2.0"));
         Assert.Equal(32, OtaUpdateService.ExtractRawEd25519PublicKey(OtaUpdateService.DefaultReleasePublicKeySpkiB64).Length);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"deadbolt-ota-cfg-{Guid.NewGuid():N}");
+        try
+        {
+            var cfgPath = Path.Combine(tempDir, "updater.json");
+            using var svc = new OtaUpdateService(Path.Combine(tempDir, "ui-active"), configPath: cfgPath);
+            Assert.Equal("http://127.0.0.1:8787", svc.GetConfig().ServerUrl);
+            var (ok, _, updated) = svc.SetServerUrl("http://192.168.1.50:8787/manifest.json");
+            Assert.True(ok);
+            Assert.Equal("http://192.168.1.50:8787", updated.ServerUrl);
+            Assert.Equal("http://192.168.1.50:8787/manifest.json", updated.ManifestUrl);
+
+            using var reloaded = new OtaUpdateService(Path.Combine(tempDir, "ui-active"), configPath: cfgPath);
+            Assert.Equal("http://192.168.1.50:8787", reloaded.GetConfig().ServerUrl);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     [Fact]

@@ -96,6 +96,7 @@ private fun DeadBoltAndroidApp(
     var cloudMsg by remember { mutableStateOf<String?>(null) }
     var otaOutcome by remember { mutableStateOf<OtaCheckOutcome?>(null) }
     var otaMsg by remember { mutableStateOf<String?>(null) }
+    var localServerUrl by remember { mutableStateOf(OtaUpdateChecker.getSavedServerUrl(activity)) }
 
     Crossfade(targetState = unlocked, label = "lockCrossfade") { isUnlocked ->
         if (!isUnlocked) {
@@ -260,6 +261,7 @@ private fun DeadBoltAndroidApp(
                             cloudMessage = cloudMsg,
                             otaOutcome = otaOutcome,
                             otaMessage = otaMsg,
+                            localServerUrl = localServerUrl,
                             onQrDecoded = { raw ->
                                 repo.savePairingFromQr(raw)
                                     .onSuccess { paired ->
@@ -309,10 +311,17 @@ private fun DeadBoltAndroidApp(
                                 sessionInfo = repo.supabase.getSessionInfo()
                                 cloudMsg = "Signed out."
                             },
-                            onCheckOta = {
+                            onSaveServerUrl = { urlInput ->
+                                val saved = OtaUpdateChecker.saveServerUrl(activity, urlInput)
+                                localServerUrl = saved
+                                otaMsg = "Saved local update server: $saved"
+                            },
+                            onCheckOta = { urlInput ->
+                                val saved = OtaUpdateChecker.saveServerUrl(activity, urlInput)
+                                localServerUrl = saved
                                 scope.launch {
-                                    otaMsg = "Checking signed release manifest…"
-                                    val outcome = OtaUpdateChecker.checkForUpdates()
+                                    otaMsg = "Checking local server $saved…"
+                                    val outcome = OtaUpdateChecker.checkForUpdates(saved)
                                     otaOutcome = outcome
                                     otaMsg = outcome.message
                                 }

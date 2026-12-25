@@ -17,6 +17,7 @@ obj/
 publish/
 artifacts/
 dist-release/
+local-updates/
 *.user
 *.suo
 *.cache

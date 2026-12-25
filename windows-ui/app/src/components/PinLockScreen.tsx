@@ -3,11 +3,9 @@ import { motion } from 'motion/react';
 import { Lock, Mail, ShieldCheck, Unlock } from 'lucide-react';
 import { DbBadge, DbButton, DbCard } from '@/components/ui/primitives';
 import { verifySimPin } from '@/lib/ipcClient';
-import { useThemePrefs } from '@/lib/themeContext';
-import { THEME_META, type ThemePreset } from '@/lib/types';
 
 /**
- * Windows Control Panel 4-digit App PIN Lock Screen.
+ * Windows Control Panel 4-digit App PIN Lock Screen (Frost Glass theme).
  * Desktop-first: clean keyboard PIN entry (no on-screen numeric keypad;
  * the touch numeric keypad is reserved exclusively for the Android APK).
  */
@@ -18,7 +16,6 @@ export function PinLockScreen({
   onUnlock: () => void;
   onResetEmailSent: () => void;
 }) {
-  const { prefs, updatePrefs } = useThemePrefs();
   const [digits, setDigits] = useState('');
   const [error, setError] = useState('');
   const [cooldown, setCooldown] = useState(0);
@@ -83,20 +80,6 @@ export function PinLockScreen({
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center p-6">
-      {/* Live theme switcher on lock screen */}
-      <div className="mb-6 flex flex-wrap items-center justify-center gap-2">
-        {(Object.keys(THEME_META) as ThemePreset[]).map((key) => (
-          <DbButton
-            key={key}
-            size="sm"
-            variant={prefs.preset === key ? 'primary' : 'outline'}
-            onClick={() => updatePrefs({ preset: key })}
-          >
-            {THEME_META[key].short}
-          </DbButton>
-        ))}
-      </div>
-
       <motion.div
         key={shakeKey}
         initial={shakeKey > 0 ? { x: -8 } : { opacity: 0, scale: 0.98 }}

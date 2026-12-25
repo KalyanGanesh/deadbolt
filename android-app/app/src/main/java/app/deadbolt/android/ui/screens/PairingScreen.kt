@@ -77,12 +77,14 @@ fun PairingScreen(
     cloudMessage: String?,
     otaOutcome: OtaCheckOutcome?,
     otaMessage: String?,
+    localServerUrl: String,
     onQrDecoded: (String) -> Unit,
     onDemoPair: () -> Unit,
     onUnpair: () -> Unit,
     onSupabaseSignIn: (url: String, email: String, password: String, isSignUp: Boolean) -> Unit,
     onSupabaseSignOut: () -> Unit,
-    onCheckOta: () -> Unit,
+    onSaveServerUrl: (String) -> Unit,
+    onCheckOta: (String) -> Unit,
     onInstallOta: () -> Unit,
     onChangeGuardPin: (currentPin: String, newPin: String) -> Boolean,
 ) {
@@ -284,7 +286,8 @@ fun PairingScreen(
             Text("Simulate QR + BLE Pairing (Review Demo)", color = DeadBoltColors.Foreground)
         }
 
-        // Signed OTA Updates Card
+        // Local Server OTA Updates Card (No GitHub)
+        var serverUrlInput by remember(localServerUrl) { mutableStateOf(localServerUrl) }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -296,27 +299,55 @@ fun PairingScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = DeadBoltColors.Primary)
-                Text("Signed OTA Updates", style = MaterialTheme.typography.titleMedium, color = DeadBoltColors.Foreground)
+                Text("Local Server Updates", style = MaterialTheme.typography.titleMedium, color = DeadBoltColors.Foreground)
             }
-            Text("Installed APK: v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = DeadBoltColors.Muted)
+            Text("Installed APK: v${BuildConfig.VERSION_NAME} (Ed25519 + SHA-256 verified)", style = MaterialTheme.typography.bodySmall, color = DeadBoltColors.Muted)
+            OutlinedTextField(
+                value = serverUrlInput,
+                onValueChange = { serverUrlInput = it },
+                label = { Text("PC Local Server URL (e.g. http://192.168.1.5:8787)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             if (otaMessage != null) {
                 Text(otaMessage, style = MaterialTheme.typography.bodySmall, color = if (otaOutcome?.updateAvailable == true) DeadBoltColors.Ok else DeadBoltColors.Primary)
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onCheckOta, modifier = Modifier.weight(1f)) {
-                    Text("Check Updates", color = DeadBoltColors.Foreground)
+            if (otaOutcome != null && otaOutcome.allArtifacts.isNotEmpty()) {
+                otaOutcome.allArtifacts.forEach { art ->
+                    Text(
+                        "• ${art.kind}: v${art.version} (${art.sizeBytes / 1024} KB)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DeadBoltColors.Muted,
+                    )
                 }
-                if (otaOutcome?.updateAvailable == true && otaOutcome.apkArtifact != null) {
-                    Button(
-                        onClick = onInstallOta,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = DeadBoltColors.Primary,
-                            contentColor = DeadBoltColors.OnPrimary,
-                        ),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Install v${otaOutcome.latestVersion}")
-                    }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { onSaveServerUrl(serverUrlInput) },
+                    modifier = Modifier.weight(0.8f),
+                ) {
+                    Text("Save", color = DeadBoltColors.Foreground)
+                }
+                OutlinedButton(
+                    onClick = { onCheckOta(serverUrlInput) },
+                    modifier = Modifier.weight(1.2f),
+                ) {
+                    Text("Check Local", color = DeadBoltColors.Foreground)
+                }
+            }
+            if (otaOutcome?.apkArtifact != null) {
+                Button(
+                    onClick = onInstallOta,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DeadBoltColors.Primary,
+                        contentColor = DeadBoltColors.OnPrimary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (otaOutcome.updateAvailable) "Download & Install v${otaOutcome.latestVersion}"
+                        else "Reinstall APK v${otaOutcome.latestVersion}",
+                    )
                 }
             }
         }

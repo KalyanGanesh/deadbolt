@@ -21,7 +21,7 @@ namespace DeadBolt.Service;
 /// </summary>
 public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundService, IModuleContext
 {
-    private const string EngineVersion = "0.4.6";
+    private const string EngineVersion = "0.5.0";
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly string _dataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
@@ -80,7 +80,9 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
             var savedUiVer = File.ReadAllText(uiVerFile).Trim();
             if (!string.IsNullOrEmpty(savedUiVer)) _uiVersion = savedUiVer;
         }
-        _ota = new OtaUpdateService(uiActiveDir);
+        _ota = new OtaUpdateService(
+            uiActiveDir,
+            configPath: Path.Combine(_dataDir, "state", "updater.json"));
         _supabase = new SupabaseRelayClient(
             statePath: Path.Combine(_dataDir, "state", "supabase.json"),
             verifier: new CommandVerifier(Path.Combine(_dataDir, "state", "nonces.json")));
@@ -363,6 +365,17 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
                     await _supabase.PollPendingCommandsAsync(ct).ConfigureAwait(false);
                     return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(_supabase.GetStatus(), DeadBoltJsonContext.Default.SupabaseStatusDto));
                 }
+                case "ota_get_config":
+                    return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(_ota.GetConfig(), DeadBoltJsonContext.Default.OtaConfigDto));
+                case "ota_set_server_url":
+                {
+                    var p = JsonSerializer.Deserialize(req.Params.GetRawText(), DeadBoltJsonContext.Default.OtaSetServerParams);
+                    if (p is null) return IpcResponse.Failure(req.Id, "bad_params", "Missing serverUrl.");
+                    var (ok, msg, cfg) = _ota.SetServerUrl(p.ServerUrl);
+                    if (!ok) return IpcResponse.Failure(req.Id, "bad_url", msg);
+                    LogAudit("local-user", "windows_ui", "ota_updater", $"server_url_set:{cfg.ServerUrl}", "ok");
+                    return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(cfg, DeadBoltJsonContext.Default.OtaConfigDto));
+                }
                 case "ota_check":
                 {
                     var check = await _ota.CheckForUpdatesAsync(EngineVersion, _uiVersion, ct).ConfigureAwait(false);
@@ -375,6 +388,15 @@ public sealed class DeadBoltWorker(ILogger<DeadBoltWorker> logger) : BackgroundS
                     {
                         _uiVersion = res.AppliedVersion;
                         LogAudit("local-user", "windows_ui", "ota_updater", $"ui_patched:{res.AppliedVersion}", "ok");
+                    }
+                    return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(res, DeadBoltJsonContext.Default.OtaApplyResultDto));
+                }
+                case "ota_apply_msi_update":
+                {
+                    var res = await _ota.ApplyMsiUpdateAsync(EngineVersion, _uiVersion, ct).ConfigureAwait(false);
+                    if (res.Ok && !string.IsNullOrEmpty(res.AppliedVersion))
+                    {
+                        LogAudit("local-user", "windows_ui", "ota_updater", $"msi_install_started:{res.AppliedVersion}", "ok");
                     }
                     return IpcResponse.Success(req.Id, JsonSerializer.SerializeToElement(res, DeadBoltJsonContext.Default.OtaApplyResultDto));
                 }

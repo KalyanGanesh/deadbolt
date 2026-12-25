@@ -1,9 +1,8 @@
-export type ThemePreset = 'frost' | 'retro' | 'ascii' | 'maglev';
+export type ThemePreset = 'frost';
 export type NavLayout = 'sidebar' | 'dock';
 export type CardDensity = 'compact' | 'comfortable' | 'spacious';
 export type AnimationSpeed = 0 | 0.6 | 1 | 1.5;
 export type FontPairing = 'default' | 'alt';
-export type AsciiPalette = 'phosphor' | 'amber';
 
 export interface ThemePrefs {
   preset: ThemePreset;
@@ -11,7 +10,6 @@ export interface ThemePrefs {
   density: CardDensity;
   animationSpeed: AnimationSpeed;
   fontPairing: FontPairing;
-  asciiPalette: AsciiPalette;
 }
 
 export interface ModuleState {
@@ -75,7 +73,7 @@ export interface PinVerifyResult {
   retryAfterSeconds: number;
 }
 
-export type AppPage = 'overview' | 'studio' | 'modules' | 'audit' | 'pairing' | 'settings';
+export type AppPage = 'overview' | 'modules' | 'audit' | 'pairing' | 'settings';
 
 export const THEME_META: Record<
   ThemePreset,
@@ -89,30 +87,9 @@ export const THEME_META: Record<
 > = {
   frost: {
     label: 'Frost Glass',
-    short: 'Frost',
+    short: 'Frost Glass',
     tagline: 'Frosted glass, ultra-fluid spring panels, rounded cards, clean typography.',
     fonts: { default: 'Plus Jakarta Sans + Inter', alt: 'Inter + Plus Jakarta Sans' },
     swatch: ['#0B1220', '#38BDF8', '#818CF8', '#34D399'],
-  },
-  retro: {
-    label: 'Retro / Pixelated',
-    short: 'Retro 8-Bit',
-    tagline: 'Authentic 8-bit/16-bit aesthetic using 8bitcn pixel borders & arcade fonts.',
-    fonts: { default: 'Press Start 2P + Silkscreen', alt: 'Silkscreen + VT323' },
-    swatch: ['#121A26', '#F5C542', '#4ADE80', '#38BDF8'],
-  },
-  ascii: {
-    label: 'ASCII / Terminal',
-    short: 'ASCII Term',
-    tagline: 'Sharp ASCII box borders, monochrome phosphor green or amber console.',
-    fonts: { default: 'JetBrains Mono', alt: 'VT323 CRT Mono' },
-    swatch: ['#050C07', '#33FF77', '#FFB000', '#1E6B38'],
-  },
-  maglev: {
-    label: 'Maglev Clean',
-    short: 'Maglev',
-    tagline: 'Sleek utilitarian downloader-inspired dashboard. Compact status bars, zero clutter.',
-    fonts: { default: 'Inter + Tabular Mono', alt: 'Plus Jakarta + JetBrains Mono' },
-    swatch: ['#09090B', '#22D3EE', '#818CF8', '#10B981'],
   },
 };

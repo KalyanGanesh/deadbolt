@@ -48,22 +48,21 @@ function ChartTooltip({
 export function CpuRamChart({
   data,
   height = 220,
-  preset,
+  preset = 'frost',
   compact = false,
 }: {
   data: TelemetryPoint[];
   height?: number;
-  preset: ThemePreset;
+  preset?: ThemePreset;
   compact?: boolean;
 }) {
-  const isStepped = preset === 'retro' || preset === 'ascii';
   return (
     <div style={{ width: '100%', height }}>
       <ResponsiveContainer>
         <AreaChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
           <defs>
             <linearGradient id={`db-cpu-${preset}-${compact ? 'c' : 'f'}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--db-chart-1)" stopOpacity={preset === 'ascii' ? 0.25 : 0.38} />
+              <stop offset="5%" stopColor="var(--db-chart-1)" stopOpacity={0.38} />
               <stop offset="95%" stopColor="var(--db-chart-1)" stopOpacity={0.02} />
             </linearGradient>
             <linearGradient id={`db-ram-${preset}-${compact ? 'c' : 'f'}`} x1="0" y1="0" x2="0" y2="1">
@@ -71,7 +70,7 @@ export function CpuRamChart({
               <stop offset="95%" stopColor="var(--db-chart-2)" stopOpacity={0.02} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="var(--db-border)" strokeDasharray={isStepped ? '2 2' : '3 3'} vertical={false} />
+          <CartesianGrid stroke="var(--db-border)" strokeDasharray="3 3" vertical={false} />
           <XAxis
             dataKey="time"
             tick={{ fill: 'var(--db-fg-muted)', fontSize: compact ? 9 : 10 }}
@@ -88,20 +87,20 @@ export function CpuRamChart({
           />
           {!compact && <Tooltip content={<ChartTooltip />} />}
           <Area
-            type={isStepped ? 'stepAfter' : 'monotone'}
+            type="monotone"
             dataKey="cpu"
             name="CPU %"
             stroke="var(--db-chart-1)"
-            strokeWidth={preset === 'retro' ? 2.5 : 2}
+            strokeWidth={2}
             fill={`url(#db-cpu-${preset}-${compact ? 'c' : 'f'})`}
             isAnimationActive={false}
           />
           <Area
-            type={isStepped ? 'stepAfter' : 'monotone'}
+            type="monotone"
             dataKey="ram"
             name="RAM %"
             stroke="var(--db-chart-2)"
-            strokeWidth={preset === 'retro' ? 2.5 : 2}
+            strokeWidth={2}
             fill={`url(#db-ram-${preset}-${compact ? 'c' : 'f'})`}
             isAnimationActive={false}
           />
@@ -114,15 +113,13 @@ export function CpuRamChart({
 export function NetworkBarChart({
   data,
   height = 220,
-  preset,
   compact = false,
 }: {
   data: TelemetryPoint[];
   height?: number;
-  preset: ThemePreset;
+  preset?: ThemePreset;
   compact?: boolean;
 }) {
-  const barRadius: [number, number, number, number] = preset === 'retro' || preset === 'ascii' ? [0, 0, 0, 0] : [4, 4, 0, 0];
   const slice = compact ? data.slice(-10) : data.slice(-14);
   return (
     <div style={{ width: '100%', height }}>
@@ -142,8 +139,8 @@ export function NetworkBarChart({
             tickLine={false}
           />
           {!compact && <Tooltip content={<ChartTooltip />} />}
-          <Bar dataKey="rx" name="Down KB/s" fill="var(--db-chart-3)" radius={barRadius} isAnimationActive={false} />
-          <Bar dataKey="tx" name="Up KB/s" fill="var(--db-chart-4)" radius={barRadius} isAnimationActive={false} />
+          <Bar dataKey="rx" name="Down KB/s" fill="var(--db-chart-3)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="tx" name="Up KB/s" fill="var(--db-chart-4)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </div>

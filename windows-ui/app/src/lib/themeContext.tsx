@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { ThemePrefs } from './types';
 
-const STORAGE_KEY = 'deadbolt.themePrefs.v1';
+const STORAGE_KEY = 'deadbolt.themePrefs.v2';
 
 const DEFAULT_PREFS: ThemePrefs = {
   preset: 'frost',
@@ -9,12 +9,11 @@ const DEFAULT_PREFS: ThemePrefs = {
   density: 'comfortable',
   animationSpeed: 1,
   fontPairing: 'default',
-  asciiPalette: 'phosphor',
 };
 
 interface ThemeContextValue {
   prefs: ThemePrefs;
-  updatePrefs: (patch: Partial<ThemePrefs>) => void;
+  updatePrefs: (patch: Partial<Omit<ThemePrefs, 'preset'>>) => void;
   resetPrefs: () => void;
   motionDuration: (baseSeconds: number) => number;
 }
@@ -26,13 +25,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved) as Omit<Partial<ThemePrefs>, 'preset'> & { preset?: string };
-        // Migrate legacy preset key seamlessly
-        const migratedPreset = parsed.preset === 'telegram' ? 'frost' : parsed.preset;
+        const parsed = JSON.parse(saved) as Partial<ThemePrefs>;
         return {
           ...DEFAULT_PREFS,
           ...parsed,
-          preset: (migratedPreset as ThemePrefs['preset']) || DEFAULT_PREFS.preset,
+          preset: 'frost', // Always locked to Frost Glass
         };
       }
     } catch {
@@ -43,20 +40,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.setAttribute('data-theme', prefs.preset);
+    root.setAttribute('data-theme', 'frost');
     root.setAttribute('data-density', prefs.density);
     root.setAttribute('data-font', prefs.fontPairing);
-    root.setAttribute('data-ascii', prefs.asciiPalette);
+    root.removeAttribute('data-ascii');
     root.style.setProperty('--db-anim-scale', String(prefs.animationSpeed));
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...prefs, preset: 'frost' }));
     } catch {
       // Ignore quota errors
     }
   }, [prefs]);
 
-  const updatePrefs = (patch: Partial<ThemePrefs>) =>
-    setPrefs((prev) => ({ ...prev, ...patch }));
+  const updatePrefs = (patch: Partial<Omit<ThemePrefs, 'preset'>>) =>
+    setPrefs((prev) => ({ ...prev, ...patch, preset: 'frost' }));
 
   const resetPrefs = () => setPrefs(DEFAULT_PREFS);
 

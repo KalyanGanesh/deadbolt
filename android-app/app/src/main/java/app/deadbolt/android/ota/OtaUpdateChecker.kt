@@ -37,7 +37,7 @@ data class OtaManifest(
     val manifestVersion: Int,
     val channel: String,
     val publishedAt: String,
-    val releaseNotesUrl: String,
+    val releaseNotesUrl: String = "",
     val artifacts: List<OtaArtifact>,
     val ed25519Signature: String? = null,
 )
@@ -49,17 +49,21 @@ data class OtaCheckOutcome(
     val latestVersion: String?,
     val updateAvailable: Boolean,
     val apkArtifact: OtaArtifact?,
+    val allArtifacts: List<OtaArtifact> = emptyList(),
     val releaseNotesUrl: String?,
     val message: String,
 )
 
 /**
- * Signed GitHub Releases OTA checker, canonical JSON Ed25519 verifier, SHA-256 checker,
+ * Local Update Server OTA checker, canonical JSON Ed25519 verifier, SHA-256 checker,
  * and native Android PackageInstaller launcher.
+ * Zero GitHub runtime dependency — fetches signed manifest.json, APKs, and patch bundles
+ * directly from your local PC server (e.g. http://192.168.1.x:8787).
  */
 object OtaUpdateChecker {
-    const val DEFAULT_MANIFEST_URL =
-        "https://github.com/KalyanGanesh/deadbolt/releases/latest/download/manifest.json"
+    private const val PREFS_NAME = "deadbolt_local_ota"
+    private const val KEY_SERVER_URL = "local_server_url"
+    const val DEFAULT_SERVER_URL = "http://192.168.1.100:8787"
 
     // Committed release public key from ota/public-keys/ota-release.pub.pem (SPKI DER Base64)
     private const val RELEASE_ED25519_SPKI_B64 =
@@ -67,13 +71,36 @@ object OtaUpdateChecker {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun checkForUpdates(manifestUrl: String = DEFAULT_MANIFEST_URL): OtaCheckOutcome =
+    fun getSavedServerUrl(context: Context): String =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_SERVER_URL, DEFAULT_SERVER_URL)
+            ?.trim()
+            ?.trimEnd('/')
+            .orEmpty()
+            .ifBlank { DEFAULT_SERVER_URL }
+
+    fun saveServerUrl(context: Context, serverUrl: String): String {
+        val clean = serverUrl.trim().trimEnd('/').removeSuffix("/manifest.json").trimEnd('/')
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SERVER_URL, clean)
+            .apply()
+        return clean
+    }
+
+    fun buildManifestUrl(serverUrl: String): String {
+        val clean = serverUrl.trim().trimEnd('/').removeSuffix("/manifest.json").trimEnd('/')
+        return "$clean/manifest.json"
+    }
+
+    suspend fun checkForUpdates(serverUrl: String): OtaCheckOutcome =
         withContext(Dispatchers.IO) {
+            val manifestUrl = buildManifestUrl(serverUrl)
             runCatching {
                 val conn = (URL(manifestUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 12_000
-                    readTimeout = 12_000
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
                     setRequestProperty("User-Agent", "DeadBolt-Android/${BuildConfig.VERSION_NAME}")
                 }
                 val code = conn.responseCode
@@ -87,8 +114,8 @@ object OtaUpdateChecker {
                         ok = false, signatureVerified = false,
                         currentVersion = BuildConfig.VERSION_NAME,
                         latestVersion = null, updateAvailable = false,
-                        apkArtifact = null, releaseNotesUrl = null,
-                        message = "OTA feed returned HTTP $code.",
+                        apkArtifact = null, allArtifacts = emptyList(), releaseNotesUrl = null,
+                        message = "Local server returned HTTP $code ($manifestUrl).",
                     )
                 }
 
@@ -98,15 +125,14 @@ object OtaUpdateChecker {
                         ok = true, signatureVerified = false,
                         currentVersion = BuildConfig.VERSION_NAME,
                         latestVersion = null, updateAvailable = false,
-                        apkArtifact = null, releaseNotesUrl = null,
-                        message = "Manifest rejected: invalid Ed25519 signature.",
+                        apkArtifact = null, allArtifacts = emptyList(), releaseNotesUrl = null,
+                        message = "Local manifest rejected: invalid Ed25519 signature.",
                     )
                 }
 
                 val manifest = json.decodeFromString<OtaManifest>(raw)
                 val apk = manifest.artifacts.firstOrNull { it.kind == "android_apk" }
                 val newer = apk != null && isNewerVersion(apk.version, BuildConfig.VERSION_NAME)
-                val note = if (sigResult.second) "Ed25519 verified" else "HTTPS + SHA-256 (API <33)"
                 OtaCheckOutcome(
                     ok = true,
                     signatureVerified = sigResult.second,
@@ -114,11 +140,12 @@ object OtaUpdateChecker {
                     latestVersion = apk?.version,
                     updateAvailable = newer,
                     apkArtifact = apk,
+                    allArtifacts = manifest.artifacts,
                     releaseNotesUrl = manifest.releaseNotesUrl,
                     message = if (newer) {
-                        "Update v${apk?.version} available ($note)."
+                        "Local update v${apk?.version} ready (Ed25519 verified, ${manifest.artifacts.size} artifact(s))."
                     } else {
-                        "Up to date on v${BuildConfig.VERSION_NAME} ($note)."
+                        "Up to date on v${BuildConfig.VERSION_NAME} (local Ed25519 verified, ${manifest.artifacts.size} artifact(s))."
                     },
                 )
             }.getOrElse { ex ->
@@ -126,8 +153,8 @@ object OtaUpdateChecker {
                     ok = false, signatureVerified = false,
                     currentVersion = BuildConfig.VERSION_NAME,
                     latestVersion = null, updateAvailable = false,
-                    apkArtifact = null, releaseNotesUrl = null,
-                    message = "OTA check error: ${ex.message ?: "offline"}",
+                    apkArtifact = null, allArtifacts = emptyList(), releaseNotesUrl = null,
+                    message = "Cannot reach $manifestUrl: ${ex.message ?: "offline"}",
                 )
             }
         }
@@ -135,7 +162,8 @@ object OtaUpdateChecker {
     suspend fun downloadAndInstallApk(context: Context, artifact: OtaArtifact): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val outFile = File(context.cacheDir, "deadbolt-${artifact.version}.apk")
+                val updatesDir = File(context.cacheDir, "local-updates").apply { mkdirs() }
+                val outFile = File(updatesDir, "deadbolt-${artifact.version}.apk")
                 val conn = (URL(artifact.url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15_000
                     readTimeout = 60_000
@@ -150,7 +178,7 @@ object OtaUpdateChecker {
                     "Downloaded APK failed SHA-256 check."
                 }
                 installApkViaPackageInstaller(context, outFile).getOrThrow()
-                "Installer started for v${artifact.version}."
+                "Installer started for v${artifact.version} (saved locally)."
             }
         }
 

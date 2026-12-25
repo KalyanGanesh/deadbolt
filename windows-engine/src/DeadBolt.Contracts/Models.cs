@@ -308,6 +308,13 @@ public sealed record OtaApplyResultDto(
     [property: JsonPropertyName("activeDir")] string? ActiveDir,
     [property: JsonPropertyName("message")] string Message);
 
+public sealed record OtaConfigDto(
+    [property: JsonPropertyName("serverUrl")] string ServerUrl,
+    [property: JsonPropertyName("manifestUrl")] string ManifestUrl);
+
+public sealed record OtaSetServerParams(
+    [property: JsonPropertyName("serverUrl")] string ServerUrl);
+
 // ── Pairing QR & Persistence DTOs ──
 
 public sealed record PairingQrPayloadDto(

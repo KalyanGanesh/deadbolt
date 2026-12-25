@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -8,13 +9,15 @@ using NSec.Cryptography;
 namespace DeadBolt.Core;
 
 /// <summary>
-/// Ed25519-verified OTA checker and atomic WebView2 UI hot-patch updater.
-/// Matches canonical JSON signing in ota/verify-manifest.mjs (100% Native AOT safe).
+/// Ed25519-verified Local Update Server OTA checker, atomic WebView2 UI hot-patch updater,
+/// and Windows MSI installer downloader/launcher.
+/// Zero GitHub runtime dependency — all updates are served locally from http://127.0.0.1:8787
+/// (or a user-configured LAN server URL persisted in %ProgramData%\DeadBolt\state\updater.json).
 /// </summary>
 public sealed class OtaUpdateService : IDisposable
 {
-    public const string DefaultManifestUrl =
-        "https://github.com/KalyanGanesh/deadbolt/releases/latest/download/manifest.json";
+    public const string DefaultServerUrl = "http://127.0.0.1:8787";
+    public const string DefaultManifestUrl = "http://127.0.0.1:8787/manifest.json";
 
     /// <summary>Committed release public key from ota/public-keys/ota-release.pub.pem (SPKI DER base64).</summary>
     public const string DefaultReleasePublicKeySpkiB64 =
@@ -27,7 +30,8 @@ public sealed class OtaUpdateService : IDisposable
 
     private readonly string _uiActiveDir;
     private readonly string _stagingRoot;
-    private readonly string _manifestUrl;
+    private readonly string? _configPath;
+    private string _serverUrl;
     private readonly byte[] _rawPublicKey;
     private readonly HttpClient _http;
     private readonly SignatureAlgorithm _ed25519 = SignatureAlgorithm.Ed25519;
@@ -36,13 +40,70 @@ public sealed class OtaUpdateService : IDisposable
         string uiActiveDir,
         string? manifestUrl = null,
         string? publicKeySpkiB64 = null,
-        HttpClient? httpClient = null)
+        HttpClient? httpClient = null,
+        string? configPath = null)
     {
         _uiActiveDir = uiActiveDir;
         _stagingRoot = Path.Combine(Path.GetDirectoryName(uiActiveDir) ?? uiActiveDir, "ota-staging");
-        _manifestUrl = manifestUrl ?? DefaultManifestUrl;
+        _configPath = configPath;
+        _serverUrl = NormalizeServerUrl(manifestUrl ?? LoadSavedServerUrl() ?? DefaultServerUrl);
         _rawPublicKey = ExtractRawEd25519PublicKey(publicKeySpkiB64 ?? DefaultReleasePublicKeySpkiB64);
-        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+    }
+
+    public OtaConfigDto GetConfig() => new(_serverUrl, BuildManifestUrl(_serverUrl));
+
+    public (bool Ok, string Message, OtaConfigDto Config) SetServerUrl(string rawUrl)
+    {
+        if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri) ||
+            !(uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            return (false, "Update server URL must start with http:// or https://", GetConfig());
+        }
+
+        _serverUrl = NormalizeServerUrl(rawUrl);
+        SaveServerUrl(_serverUrl);
+        return (true, $"Local update server set to {_serverUrl}.", GetConfig());
+    }
+
+    private static string NormalizeServerUrl(string url)
+    {
+        var trimmed = url.Trim().TrimEnd('/');
+        if (trimmed.EndsWith("/manifest.json", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = trimmed[..^"/manifest.json".Length];
+        }
+        return trimmed.TrimEnd('/');
+    }
+
+    private static string BuildManifestUrl(string serverUrl) => $"{serverUrl.TrimEnd('/')}/manifest.json";
+
+    private string? LoadSavedServerUrl()
+    {
+        if (_configPath is null || !File.Exists(_configPath)) return null;
+        try
+        {
+            var raw = File.ReadAllText(_configPath);
+            var cfg = JsonSerializer.Deserialize(raw, DeadBoltJsonContext.Default.OtaConfigDto);
+            return string.IsNullOrWhiteSpace(cfg?.ServerUrl) ? null : cfg.ServerUrl;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void SaveServerUrl(string serverUrl)
+    {
+        if (_configPath is null) return;
+        try
+        {
+            var dir = Path.GetDirectoryName(_configPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            var dto = new OtaConfigDto(serverUrl, BuildManifestUrl(serverUrl));
+            File.WriteAllText(_configPath, JsonSerializer.Serialize(dto, DeadBoltJsonContext.Default.OtaConfigDto));
+        }
+        catch { }
     }
 
     public static byte[] ExtractRawEd25519PublicKey(string spkiBase64)
@@ -155,16 +216,17 @@ public sealed class OtaUpdateService : IDisposable
     public async Task<OtaCheckResultDto> CheckForUpdatesAsync(
         string currentCoreVersion, string currentUiVersion, CancellationToken ct)
     {
+        var manifestUrl = BuildManifestUrl(_serverUrl);
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, _manifestUrl);
+            using var req = new HttpRequestMessage(HttpMethod.Get, manifestUrl);
             req.Headers.UserAgent.ParseAdd($"DeadBolt/{currentCoreVersion}");
             using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
                 return new OtaCheckResultDto(
                     false, false, currentCoreVersion, currentUiVersion, null, null, false, false, null, null, null,
-                    $"Could not reach OTA feed ({(int)resp.StatusCode}).");
+                    $"Could not reach local update server at {manifestUrl} (HTTP {(int)resp.StatusCode}).");
             }
 
             var rawJson = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -172,7 +234,7 @@ public sealed class OtaUpdateService : IDisposable
             {
                 return new OtaCheckResultDto(
                     true, false, currentCoreVersion, currentUiVersion, null, null, false, false, null, null, null,
-                    "OTA manifest rejected: invalid Ed25519 signature.");
+                    "Local update manifest rejected: invalid Ed25519 signature.");
             }
 
             var manifest = JsonSerializer.Deserialize(rawJson, DeadBoltJsonContext.Default.OtaManifestDto);
@@ -180,7 +242,7 @@ public sealed class OtaUpdateService : IDisposable
             {
                 return new OtaCheckResultDto(
                     true, true, currentCoreVersion, currentUiVersion, null, null, false, false, null, null, null,
-                    "OTA manifest is empty.");
+                    "Local update manifest is empty.");
             }
 
             var uiArt = manifest.Artifacts.FirstOrDefault(a => a.Kind == "windows_ui_patch");
@@ -189,8 +251,8 @@ public sealed class OtaUpdateService : IDisposable
             var msiNewer = msiArt is not null && IsNewerVersion(msiArt.Version, currentCoreVersion);
 
             var msg = (uiNewer || msiNewer)
-                ? $"Verified update available (UI: {uiArt?.Version ?? "—"}, MSI: {msiArt?.Version ?? "—"})."
-                : "DeadBolt is up to date (manifest Ed25519 signature verified).";
+                ? $"Verified local update available (UI: {uiArt?.Version ?? "—"}, MSI: {msiArt?.Version ?? "—"})."
+                : $"Up to date on local server {_serverUrl} (Ed25519 verified).";
 
             return new OtaCheckResultDto(
                 true, true, currentCoreVersion, currentUiVersion,
@@ -202,7 +264,7 @@ public sealed class OtaUpdateService : IDisposable
         {
             return new OtaCheckResultDto(
                 false, false, currentCoreVersion, currentUiVersion, null, null, false, false, null, null, null,
-                $"OTA check failed: {ex.Message}");
+                $"Local update server unreachable ({manifestUrl}): {ex.Message}");
         }
     }
 
@@ -222,7 +284,7 @@ public sealed class OtaUpdateService : IDisposable
         {
             return new OtaApplyResultDto(
                 false, null, null,
-                $"UI patch v{art.Version} requires core v{art.MinCoreVersion} (current: v{currentCoreVersion}). Download the MSI instead.");
+                $"UI patch v{art.Version} requires core v{art.MinCoreVersion} (current: v{currentCoreVersion}). Install the MSI update instead.");
         }
 
         Directory.CreateDirectory(_stagingRoot);
@@ -266,7 +328,7 @@ public sealed class OtaUpdateService : IDisposable
 
             return new OtaApplyResultDto(
                 true, art.Version, _uiActiveDir,
-                $"UI hot-patch v{art.Version} verified and swapped. Reload Control Panel to activate.");
+                $"UI hot-patch v{art.Version} verified and swapped locally. Reload Control Panel to activate.");
         }
         catch (Exception ex)
         {
@@ -279,6 +341,59 @@ public sealed class OtaUpdateService : IDisposable
         finally
         {
             try { if (File.Exists(zipPath)) File.Delete(zipPath); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// Downloads a signed Windows MSI package from the local update server, verifies its SHA-256
+    /// checksum against the Ed25519-verified manifest, and launches msiexec to install it.
+    /// </summary>
+    public async Task<OtaApplyResultDto> ApplyMsiUpdateAsync(
+        string currentCoreVersion, string currentUiVersion, CancellationToken ct)
+    {
+        var check = await CheckForUpdatesAsync(currentCoreVersion, currentUiVersion, ct).ConfigureAwait(false);
+        if (!check.SignatureValid || check.MsiArtifact is null)
+            return new OtaApplyResultDto(false, null, null, check.MsiArtifact is null ? "No MSI artifact listed on local server." : check.Message);
+
+        var art = check.MsiArtifact;
+        Directory.CreateDirectory(_stagingRoot);
+        var msiPath = Path.Combine(_stagingRoot, $"DeadBolt-{art.Version}-x64.msi");
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, art.Url);
+            req.Headers.UserAgent.ParseAdd($"DeadBolt/{currentCoreVersion}");
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            resp.EnsureSuccessStatusCode();
+            await using (var fs = File.Create(msiPath))
+            {
+                await resp.Content.CopyToAsync(fs, ct).ConfigureAwait(false);
+            }
+
+            var actualSha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(msiPath)));
+            if (!string.Equals(actualSha, art.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(msiPath); } catch { }
+                return new OtaApplyResultDto(false, null, null, "MSI SHA-256 checksum mismatch; aborted.");
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "msiexec.exe",
+                    Arguments = $"/i \"{msiPath}\" /passive /norestart",
+                    UseShellExecute = true,
+                });
+            }
+
+            return new OtaApplyResultDto(
+                true, art.Version, msiPath,
+                $"MSI v{art.Version} verified and installer launched.");
+        }
+        catch (Exception ex)
+        {
+            return new OtaApplyResultDto(false, null, null, $"MSI update failed: {ex.Message}");
         }
     }
 

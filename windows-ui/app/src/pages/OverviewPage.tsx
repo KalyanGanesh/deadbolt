@@ -3,7 +3,7 @@ import {
   Cpu,
   HardDrive,
   Lock,
-  Palette,
+  Settings,
   ShieldCheck,
   Wifi,
 } from 'lucide-react';
@@ -45,9 +45,9 @@ export function OverviewPage({
           <DbButton variant="outline" size="sm" onClick={() => onNavigate('modules')}>
             Manage Modules ({activeCount}/{modules.length - deferredCount})
           </DbButton>
-          <DbButton variant="primary" size="sm" onClick={() => onNavigate('studio')}>
-            <Palette className="h-3.5 w-3.5" />
-            Compare 4 Live Themes
+          <DbButton variant="primary" size="sm" onClick={() => onNavigate('settings')}>
+            <Settings className="h-3.5 w-3.5" />
+            Updates &amp; Settings
           </DbButton>
         </div>
       </div>

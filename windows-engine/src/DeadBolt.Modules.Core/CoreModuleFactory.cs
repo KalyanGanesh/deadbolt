@@ -80,7 +80,7 @@ public static class CoreModuleFactory
             audio,
             new LoudAlarmModule(emergency, audio),
             new LocationTrackingModule(),
-            new LockMessageModule(),
+            new LockMessageModule(emergency),
         ];
     }
 }
